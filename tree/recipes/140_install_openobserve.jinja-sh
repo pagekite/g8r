@@ -137,6 +137,9 @@ NOW="$(date +%s)"
 "$G8R_TOOLS"/metrics.sh openobserve_updated openobserve_updated gauge "$NOW"
 "$G8R_TOOLS"/metrics.sh openobserve_health0 openobserve_health0 gauge "$NOW"
 
+# Wait for things to settle down...
+sleep 5
+
 
 ###################################################[BEGIN_G8R_HEALTH_CHECK]###
 # Mark the service healthy, if it is indeed healthy.
