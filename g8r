@@ -13,6 +13,14 @@ export PATH="$G8R_HOME:$G8R_TOOLS:$PATH"
 COMMAND="${1:-}"
 shift || true
 
+TMPFILE=""
+cleanup() {
+    if [ "$TMPFILE" != "" ] && [ -e "$TMPFILE" ]; then
+        rm -rf "$TMPFILE"
+    fi
+}
+trap cleanup EXIT
+
 case "$COMMAND" in
 
     automate)
@@ -66,8 +74,7 @@ case "$COMMAND" in
             && host_domain="${g8r_governating_domain:?Default domain unset, please run: g8r init}"
 
         if cd tree/hosts-"$host_domain" 2>/dev/null; then
-            host_secret=$(jq .g8r_hosts"[\"$host_name\"]".secret config-cache.json)
-            host_secret=${host_secret//\"/}
+            host_secret=$(jq -r .g8r_hosts"[\"$host_name\"]".secret config-cache.json)
             if [ "$host_secret" != "" ] && [ "$host_secret" != null ]; then
                 if [ "$COMMAND" = "host-dir" ]; then
                     echo "$(basename "$(pwd)")/$host_secret"
@@ -136,11 +143,9 @@ case "$COMMAND" in
                         *)
                             # shellcheck disable=SC1090,SC1091
                             source <(g8r host-cfg "$host_secret")
-                            ipv4=$(jq ".g8r_hosts[\"${host_name}\"].ipv4[0]" "$host_dir/host.json")
-                            ipv4=${ipv4//\"/}
+                            ipv4=$(jq -r ".g8r_hosts[\"${host_name}\"].ipv4[0]" "$host_dir/host.json")
                             ipv4=${ipv4//null/-}
-                            ipv6=$(jq ".g8r_hosts[\"${host_name}\"].ipv6[0]" "$host_dir/host.json")
-                            ipv6=${ipv6//\"/}
+                            ipv6=$(jq -r ".g8r_hosts[\"${host_name}\"].ipv6[0]" "$host_dir/host.json")
                             ipv6=${ipv6//null/-}
                             case $MODE in
                                 all)
@@ -179,10 +184,8 @@ case "$COMMAND" in
         # shellcheck disable=SC1090,SC1091
         source <(g8r host-cfg "$target")
         host_dir="$G8R_HOME/tree/hosts-$host_domain/$target"
-        ipv4=$(jq ".g8r_hosts[\"${host_name}\"].ipv4[0]" "$host_dir/host.json")
-        ipv4=${ipv4//\"/}
-        ipv6=$(jq ".g8r_hosts[\"${host_name}\"].ipv6[0]" "$host_dir/host.json")
-        ipv6=${ipv6//\"/}
+        ipv4=$(jq -r ".g8r_hosts[\"${host_name}\"].ipv4[0]" "$host_dir/host.json")
+        ipv6=$(jq -r ".g8r_hosts[\"${host_name}\"].ipv6[0]" "$host_dir/host.json")
         # shellcheck disable=SC2154
         cat <<tac
 Host FQDN: $host_name.$host_domain
@@ -256,10 +259,9 @@ tac
 
         # shellcheck disable=SC1090,SC1091
         source <(g8r host-cfg "$H")
-        target=$(jq ".g8r_hosts[\"$host_name\"].${G8R_SSH_IP}[0]" "$G8R_TREE"/hosts-*/"$H/host.json")
+        target=$(jq -r ".g8r_hosts[\"$host_name\"].${G8R_SSH_IP}[0]" "$G8R_TREE"/hosts-*/"$H/host.json")
         # shellcheck disable=SC2015
         [ "$target" = "null" ] && target="$host_name.$host_domain" && G8R_SSH_IP=none
-        target=${target//\"/}
         G8R_SSH_PORT=${G8R_SSH_PORT:-${g8r_sshd_port:-22}}
         case "$COMMAND" in
             ssh)
@@ -363,6 +365,64 @@ tac
         exit $ECODE
         ;;
 
+    secrets)
+	E=""
+	MODE="${1:-}"
+	TARGET="${2:-}"
+	TMPFILE="$(mktemp --tmpdir=/tmp --suffix=.sh g8r_secrets_XXXXXX)"
+	if [ "$MODE" != "" ] && [ "$TARGET" != "" ] \
+		&& cd "$TARGET" 2>/dev/null \
+		|| cd "$G8R_TREE/hosts-$TARGET/" 2>/dev/null \
+	        || cd "$G8R_TREE/hosts-"*"/$TARGET/" 2>/dev/null; then
+	    if [ -e config-cache.json ] && [ ! -e host.json ]; then
+		if [ "$MODE" = "-e" ]; then
+		    RCPT="secrets-rcpts.txt"
+	            if [ ! -e "$RCPT" ]; then
+	                cp ~/.ssh/id_ed25519.pub "$RCPT"
+	            fi
+	            if [ -e "secrets.age" ]; then
+		        age -d -i ~/.ssh/id_ed25519 secrets.age >"$TMPFILE" 
+		    else
+			cat <<tac >"$TMPFILE"
+# Governator secrets for $(basename $(pwd))
+export YOUR_SECRET=hello
+
+## host=testhost
+export OTHER_SECRET=hello
+
+#EOF#
+tac
+		    fi
+		    ${VISUAL:-vi} "$TMPFILE" \
+	            && age -a -R "$RCPT" -o secrets.age "$TMPFILE"
+		else
+		    E="Mode must be -e for host target"
+		fi
+	    elif [ -e host.json ]; then
+		if [ "$MODE" = "-g" ]; then
+		    HOST_AGE_ID="$(jq -r .age_id 009_automation.json)"
+		    age -d -i ~/.ssh/id_ed25519 ../secrets.age \
+                        |sed -e '1,/^#host=/{ /^#host=/!p }' \
+			     -e "/^#host=$TARGET/ p" \
+			     -e "/^#host=$TARGET/,/^#host=/{ /^#host=/!p }" \
+			     -e 'd' \
+			|age -a -r "$HOST_AGE_ID"
+		else
+		    E="Mode must be -g for host target"
+	        fi
+	    else
+		E="Target is neither domain nor host"
+	    fi
+	else
+	    E="Mode and target are both required, and target must exist"
+	fi
+	if [ "$E" != "" ]; then
+            cat "$G8R_HOME/docs/help/secrets.txt" >&2
+	    echo "ERROR: $E" >&2
+	    exit 1
+	fi
+        ;;
+
     backups)
         cd "$G8R_HOME"
         backups-fetch.sh "$@"
@@ -375,6 +435,17 @@ tac
         echo "No g8r scripts installed ($COMMAND is only used on g8r managed hosts)." >&2
         exit 1
         ;;
+
+    secret-sh)
+        if cd "$G8R_HOME"/scripts 2>/dev/null; then
+	    cd ..
+	    if [ -e age.id ] && [ -e secrets.sh.age ]; then
+	        age -d -i age.id secrets.sh.age
+	    fi
+        else
+            echo "No g8r scripts installed ($COMMAND is only used on g8r managed hosts)." >&2
+        fi
+	;;
 
     run-fragment)
         if cd "$G8R_HOME"/scripts 2>/dev/null; then
@@ -414,6 +485,9 @@ tac
                 echo "Skipped, already ran: ${G8R_SCRIPT}"
             else
                 (
+	            if [ -e age.id ] && [ -e secrets.sh.age ]; then
+		        source <(age -d -i age.id secrets.sh.age)
+	            fi
                     cp -va "$G8R_S_PATH" "${G8R_ARCHIVED}"
                     bash "${G8R_ARCHIVED}" "$@" && touch "${G8R_DONE}"
                 ) \
@@ -462,6 +536,7 @@ tac
     host-cfg   Display variables configuration for a given host
     ssh        SSH (as root) into a specific host
     push       Update a chosen script run it (over SSH) on one or more hosts
+    secrets    Edit/generate encrypted secrets for a domain/host
     update     Run \`g8r run --force 900_update.sh\` on one or more hosts
    *undeploy   Undeploy a host (delete the VPS)
 tac
@@ -469,6 +544,7 @@ tac
     ls           List available scripts
     run X        Run script X
     healthchk X  Run only the health-check fragment of script X
+    secret-sh    Decrypt secrets
     metrics      Fetch the local metrics/monitoring data
 tac
             G8R=$(basename "$0")

@@ -17,6 +17,8 @@
                                                                "HOST_EVENT"],
     ["/events/\\?backup_ready=(?P<re_host>[A-Za-z0-9_-]+)",    "BACKUP_READY"],
     ["/events/\\?site_update=(?P<re_domain>[A-Za-z0-9\\.-]+)", "SITE_UPDATE"],
+    ["/events/\\?host=(?P<re_host>[A-Za-z0-9_-]+)&age_id=(?P<re_age_id>[A-Za-z0-9_-]+)",
+                                                               "HOST_AGE_ID"],
     ["/(events|ping)/\\?git_update=\\S+",                      "GIT_UPDATE"]
   ],
 
@@ -91,6 +93,7 @@
     ["BEER_EVENT",      "echo", "$ts"],
     ["HOST_LIVE",       "event-handle.sh", "seen", "$re_host", "$log_ip", "$log_time"],
     ["HOST_EVENT",      "event-handle.sh", "$re_event", "$re_host", "$log_ip", "$log_time"],
+    ["HOST_AGE_ID",     "event-handle.sh", "age-id", "$re_host", "$log_ip", "$log_time", "$re_age_id"],
     ["UPDATE_METRICS",  "metrics-get.sh", "-A"],
     ["BACKUP_READY",    "backups-fetch.sh", "$re_host"],
     ["GIT_UPDATE",      "/path/to/bin/update-git-repos.sh"],

@@ -37,6 +37,11 @@ fi
 
 # Custom functionality
 case "$EVENT" in
+    age-id)
+	AGE_ID="$5"
+        CHANGED=$(json_edit.py tree/hosts-*/${HOST}/009_automation.json \
+            "age_id" = "$AGE_ID" )
+	;;
     drain)
         CHANGED=$(json_edit.py tree/status/host-"${HOST}".json \
             "status/${HOST}/drained/when" = "$NOW" \

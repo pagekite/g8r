@@ -38,6 +38,9 @@ for TARGET_HOST in $*; do
     mkdir -p "$TARGET_DIR"
     cd "$TARGET_DIR"
 
+    # FIXME: Come up with a clevererer retention policy.
+    find . -name \*.tgz -mtime 7 -exec rm -f \{\} \;
+
     rsync -a --rsh="ssh -p ${g8r_sshd_port:-22} -o ConnectTimeout=5" \
         root@"$host_ipv4":/var/lib/g8r/backups/. .
 

@@ -60,4 +60,8 @@
     <a href="#top"><img title="Page top" alt="🠉" src="/jinja/imgs/arrow-up.png"></a>
   </div>
 {%- block tail %}{% endblock %}
+  <script>
+    const days = (Date.now() - Date.parse(document.lastModified)) / 864e5;
+    if (days > 1) document.body.style.backgroundColor = "#800";
+  </script>
 </body></html>

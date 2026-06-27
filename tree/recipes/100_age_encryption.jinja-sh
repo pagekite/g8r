@@ -2,6 +2,7 @@
 #
 export G8R_PING_URL="{{ g8r_url_base }}/events/"
 export G8R_ID_FILE="/var/lib/g8r/age.id"
+export G8R_SECRETS="/var/lib/g8r/secrets.sh.age"
 export LC_ALL=C
 export LANG=C
 set -x
@@ -21,8 +22,28 @@ if [ ! -e "$G8R_ID_FILE" ]; then
     age-keygen -o "$G8R_ID_FILE"
 fi
 
+
+{% if age_id|default(false) -%}
+#############################################################################
+# Emit encrypted secrets (sha1={{ cat('../secrets.age')|hash('sha1') }})
+#
+cat <<tac >"$G8R_SECRETS"
+{{ bash("g8r secrets -g " + host_g8r_secret) }}
+tac
+
+exit 0
+{%- else %}# No secrets{% endif %}
+
+
+######################################################[ BEGIN_G8R_BACKUPS ]###
+# This is our backup script.
+# It just reports our public key back to the Governator every morning.
+#
+
 RECIPIENT=$(age-keygen -y "$G8R_ID_FILE")
 curl -s "${G8R_PING_URL}?host={{host_g8r_secret}}&age_id=$RECIPIENT" || true
+
+#END_G8R_BACKUPS#
 
 exit 0  # ##[ End of normal script, only fragments follow ]###################
 

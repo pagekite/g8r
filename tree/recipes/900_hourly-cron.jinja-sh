@@ -44,7 +44,7 @@ fi
 if [ "$HOUR" = "h05" ]; then
     cd /
     mkdir -p ${G8R_BACKUPS}
-    find ${G8R_BACKUPS} -name \*.tgz -mtime 7 -exec rm -vf \{\} \;
+    find ${G8R_BACKUPS} -name \*.tgz -mtime 4 -exec rm -vf \{\} \;
 
     TGZ_BACKUPS="{{ tgz_backups }}"
     for SCRIPT in $(g8r ls); do
