@@ -478,7 +478,7 @@ tac
 
         if [ -x "$G8R_S_PATH" ]; then
             cd "$G8R_HOME"
-            G8R_TS=$(date +%Y%d%mT%H%M%S)
+            G8R_TS=$(date +%Y%m%dT%H%M%S)
             G8R_ARCHIVED=logs/"${G8R_TS}-${G8R_SCRIPT}"
             G8R_DONE=logs/RAN.$(md5sum "${G8R_S_PATH}" | cut -b1-32)
             if [ -e "$G8R_DONE" ] && [ "$G8R_FORCE" = "n" ]; then

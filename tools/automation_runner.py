@@ -200,8 +200,8 @@ class AutomationRunner:
                 line = line.rstrip()
                 if line.startswith('AUTOMATION:'):
                     yield line.split(':', 1)[-1].lstrip()
-                else:
-                    self.stdout(line)
+                #else
+                #    self.stdout(line)
 
         except KeyboardInterrupt:
             child.kill()

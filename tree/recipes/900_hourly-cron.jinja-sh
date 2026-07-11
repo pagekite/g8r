@@ -1,5 +1,6 @@
 #!/bin/bash
 export G8R_PING_URL="{{ g8r_url_base }}/events/"
+export G8R_LOGS=/var/lib/g8r/logs
 export G8R_TOOLS=/var/lib/g8r/tools
 export G8R_SCRIPTS=/var/lib/g8r/scripts
 export G8R_BACKUPS=/var/lib/g8r/backups
@@ -28,12 +29,26 @@ fi
 
 
 ##############################################################################
+# Regular housekeeping; we don't want things to grow without bounds.
+#
+if [ "$HOUR" = "h04" ]; then
+    find "${G8R_BACKUPS}" -type f -mtime 30 -exec rm -vf \{\} \;
+    find "${G8R_LOGS}" -type f -mtime 30 |grep -v RAN |xargs rm -vf
+    find "${G8R_LOGS}" -type f -mtime 90 -exec rm -vf \{\} \;
+fi
+
+
+##############################################################################
 {%-  if host_backups|default(0) %}
 {%-   set tgz_backups = [] %}
 {%-   for b in host_backups.split() %}
 {%-     set tt = b.split(':', 1) %}
-{%-     if tt[0] == 'tgz' and tt[1] != 'auto' %}
-{%-       set x = tgz_backups.append(tt[1]) %}
+{%-     if tt[0] == 'tgz' %}
+{%-       if tt[1] == 'auto' %}
+{%-         set x = tgz_backups.extend(['/var/lib/g8r/logs']) %}
+{%-       else %}
+{%-         set x = tgz_backups.append(tt[1]) %}
+{%-       endif %}
 {%-     endif %}
 {%-   endfor %}
 {%-   set tgz_backups = ' '.join(tgz_backups) %}

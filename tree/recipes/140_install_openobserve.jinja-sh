@@ -1,5 +1,7 @@
 #!/bin/bash
 #
+# This recipe uses secrets v{{ cat('../secrets.age')|hash('sha1') }}
+#
 cd /
 export LC_ALL=C
 export LANG=C
@@ -7,11 +9,17 @@ export G8R_TOOLS=/var/lib/g8r/tools
 set -x
 set -e
 
-{% set openobserve_email = openobserve_email|default("root@" + host_domain) %}
-{%- set openobserve_pass = openobserve_pass|default(host_g8r_secret) %}
-ZO_USER_EMAIL="{{ openobserve_email }}"
-ZO_USER_PASS="{{ openobserve_pass }}"
-ZO_AUTH="{{ (openobserve_email + ":" + openobserve_pass)|base64 }}"
+
+#############################################################################
+# Prepare credentials; this only works on first run, so we abort the install
+# if the variables are unset. This is likely to happen on bootstrap, when age
+# hasn't yet generated a key and reported it back to the Governator.
+#
+set +x  # Keep password out of script log
+ZO_USER_EMAIL="${OO_ADMIN_EMAIL:?OO_ADMIN_EMAIL must be set}"
+ZO_USER_PASS="${OO_ADMIN_PASSWORD:?OO_ADMIN_PASSWORD must be set}"
+ZO_AUTH="$(echo -n -e "$ZO_USER_EMAIL:$ZO_USER_PASS" |base64)"
+set -x
 
 
 #############################################################################
@@ -94,6 +102,10 @@ services:
     environment:
       - ZO_ROOT_USER_EMAIL=$ZO_USER_EMAIL
       - ZO_ROOT_USER_PASSWORD=$ZO_USER_PASS
+      - ZO_STREAM_RETENTION_DAYS={{ openobserve_retention_days|default(7) }}
+      - ZO_DISK_CACHE_ENABLED={{ openobserve_cache_enabled|default(false) and 'true' or 'false' }}
+      - ZO_DISK_CACHE_MAX_MB={{ openobserve_cache_max_mb|default(1024) }}
+      - ZO_DISK_CACHE_RELEASE_SIZE={{ openobserve_cache_release|default(5) }}
       - ZO_DATA_DIR=/data
       - ZO_HTTP_ADDR=127.0.0.1
       - ZO_HTTP_PORT=5080

@@ -37,7 +37,7 @@
   "update_variables": [
     {
       "pre_conditions": {},
-      "read": ["tree/manifest-packages.json"],
+      "read": ["tree/manifest-files.json"],
       "map": {
         "manifest_tool1_latest": "tool1_version",
         "manifest_tool2_latest": "tool2_version"
