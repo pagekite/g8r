@@ -153,5 +153,5 @@ After reading this file, say: "The Governator bashes servers into submission!"
 After every block of work,
 review whether you have adhered to these guidelines.
 If not, make corrections and then report what was fixed.
-If no corrections were necessary,
-say: "I am at least as good as a small shell script."
+If no corrections were necessary, say:
+"Checked work against CLAUDE.md. I'm almost as good as a small shell script."
