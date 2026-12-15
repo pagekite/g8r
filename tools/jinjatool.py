@@ -66,6 +66,9 @@ JINJATOOL_DEFAULT_VARS = 'jinjatool.vars:jinjatool.json'
 HEADINGS_RE = re.compile(r'(<[Hh]\d+[^>]*>)([^>]*)(</[Hh]\d+>)', flags=re.S)
 AUTO_TOC_RE = re.compile(r'<!-- TOC: ((?:[Hh]\d+\s*)*) *-->', flags=re.S)
 
+# Used to clean up codeblocks so they render cleanly
+CODEBLOCKS_RE = re.compile(r'```(\S*)\n(.*?)```', flags=re.S)
+
 # This lets us spy on which files get opened, for calculating dependencies.
 REAL_OPEN = open
 OPENED_FILES = set()
@@ -125,7 +128,12 @@ def toc_friendly_markdown(text):
             toc_depth -= 1
         return '\n' + '\n'.join(lines) + '</div>\n'
 
-    mtext = HEADINGS_RE.sub(add_anchors, markdown(text))
+    def fmt_codeblock(m):
+        codeclass = m.group(1).strip()
+        return '\n<pre class="%s">%s</pre>\n\n' % (codeclass, m.group(2).strip())
+
+    text = CODEBLOCKS_RE.sub(fmt_codeblock, text)
+    mtext = HEADINGS_RE.sub(add_anchors, markdown(text, extensions=['tables']))
     mtext = AUTO_TOC_RE.sub(gen_auto_toc, mtext)
 
     return mtext
@@ -193,7 +201,7 @@ class JinjaToolExtension(Extension):
         except (OSError, IOError):
             return None
 
-    def _ls(self, dirname, pattern='^[^\.]'):
+    def _ls(self, dirname, pattern=r'^[^\.]'):
         try:
             OPENED_FILES.add(os.path.abspath(dirname))
             return sorted([fn for fn in os.listdir(dirname)
@@ -421,9 +429,7 @@ def MakeJinjaEnvironment(jinjatool_root):
     env = jinja2.Environment(
         loader=jinja2.FileSystemLoader(searchpath=searchpath),
         autoescape=True,
-        extensions=['jinja2.ext.with_',
-                    'jinja2.ext.do',
-                    'jinja2.ext.autoescape',
+        extensions=['jinja2.ext.do',
                     JinjaToolExtension])
     env.jinjatool_root = jinjatool_root
     return env
