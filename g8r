@@ -218,6 +218,7 @@ tac
         ;;
 
     rm-host)
+        cd "$G8R_HOME"
         [ "${1:-}" = "" ] && cat "$G8R_HOME/docs/help/rm-host.txt" && exit 1
         # shellcheck disable=SC2048 ## Happy for white-space to expand
         for H in $*; do
@@ -402,9 +403,8 @@ tac
 		if [ "$MODE" = "-g" ]; then
 		    HOST_AGE_ID="$(jq -r .age_id 009_automation.json)"
 		    age -d -i ~/.ssh/id_ed25519 ../secrets.age \
-                        |sed -e '1,/^#host=/{ /^#host=/!p }' \
-			     -e "/^#host=$TARGET/ p" \
-			     -e "/^#host=$TARGET/,/^#host=/{ /^#host=/!p }" \
+                        |sed -e '1,/^#\+ *host=/{ /^#\+ *host=/!p }' \
+			     -e "/^#\+ *host=$TARGET\$/,/^#\+ *host=/{ /^#\+ *host=/!p }" \
 			     -e 'd' \
 			|age -a -r "$HOST_AGE_ID"
 		else

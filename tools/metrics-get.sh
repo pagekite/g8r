@@ -65,7 +65,7 @@ fi
         SRC="$h:1987"
         RAW_CACHE=tree/status/host-"$h".omtxt
         if [ "$LIVE_METRICS" != "y" ] && [ -e "$RAW_CACHE" ]; then
-            if [ "$(stat -c %X "$RAW_CACHE")" -gt "$DEADLINE" ]; then
+            if [ "$(stat -c %Y "$RAW_CACHE")" -gt "$DEADLINE" ]; then
                 SRC="$RAW_CACHE"
             else
                 LIVE_METRICS=y

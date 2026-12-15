@@ -13,7 +13,7 @@ what backups schemes are supported.
 
 By default, hosts are configured for automatic package upgrades once
 every two weeks and automatic reboots once per month. To disable this,
-set `UPDATES=n`.
+set `HOST_UPDATES=n`.
 
 Examples:
 
@@ -23,6 +23,6 @@ Examples:
 
     IPv4=10.1.2.3 IPv6=::1 g8r add-host www web
 
-    export UPDATES=n
+    export HOST_UPDATES=n
     export BACKUPS="tgz:/var/lib/special-data rsync:users rsync:/var/log"
     g8r add-host www web

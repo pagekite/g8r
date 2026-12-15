@@ -231,7 +231,7 @@ class JinjaToolExtension(Extension):
                 'md5': hashlib.md5,
                 'sha1': hashlib.sha1,
                 'sha256': hashlib.sha256,
-                'sha512': hashlib.sha256
+                'sha512': hashlib.sha512
             }[algo.lower()](_b(data)).hexdigest()
 
     def _date(self, data, fmt='%Y-%m-%d', field='date', tz=None):
@@ -350,7 +350,7 @@ class JinjaToolExtension(Extension):
         return d
 
     def _markdown(self, text):
-        return Markup(toc_friendly_markdown(mtext))
+        return Markup(toc_friendly_markdown(text))
 
     def _to_base64(self, data):
         data = bytes(data, 'utf-8') if isinstance(data, str) else data

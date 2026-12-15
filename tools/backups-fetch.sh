@@ -39,7 +39,7 @@ for TARGET_HOST in $*; do
     cd "$TARGET_DIR"
 
     # FIXME: Come up with a clevererer retention policy.
-    find . -name \*.tgz -mtime 7 -exec rm -f \{\} \;
+    find . -name \*.tgz -mtime +7 -exec rm -f \{\} \;
 
     rsync -a --rsh="ssh -p ${g8r_sshd_port:-22} -o ConnectTimeout=5" \
         root@"$host_ipv4":/var/lib/g8r/backups/. .
@@ -49,7 +49,7 @@ for TARGET_HOST in $*; do
     TOTAL_MTIME=0
     for backup in *.tgz; do
         BYTES=$(stat -c %s "$backup")
-        MTIME=$(stat -c %X "$backup")
+        MTIME=$(stat -c %Y "$backup")
         TOTAL_BYTES=$((TOTAL_BYTES + BYTES))
         TOTAL_FILES=$((TOTAL_FILES + 1))
         [ "$MTIME" -gt "$TOTAL_MTIME" ] && TOTAL_MTIME=$MTIME
@@ -62,7 +62,8 @@ for TARGET_HOST in $*; do
             >/dev/null
     done
 
-    if [ -e manifest.json ] && [ "$(md5sum <manifest-new.json)" != "$(md5sum <manifest.json)" ]; then
+    if [ -e manifest-new.json ] && { [ ! -e manifest.json ] \
+            || [ "$(md5sum <manifest-new.json)" != "$(md5sum <manifest.json)" ]; }; then
         mv -f manifest-new.json manifest.json
     else
         rm -f manifest-new.json

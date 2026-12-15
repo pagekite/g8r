@@ -99,24 +99,26 @@ Or to get help about a specific topic:
 
     ./g8r help add-host
 
-(FIXME: Much of the help is not yet written.)j
+(FIXME: Much of the help is not yet written.)
 
 
 ### Adding and provisioning a host
 
 To add a host (a static Caddy webserver) to your default domain:
 
-    # add-host <type> <hostname>
-    ./g8r add-host web www
+    # add-host <hostname> <type> [<domain>]
+    ./g8r add-host www web
 
 If the server already exists and you know its public IP addresses,
 this form is preferred:
 
-    IPv4=10.2.3.4 IPv6=2001:DB8::1 ./g8r add-host web www
+    IPv4=10.2.3.4 IPv6=2001:DB8::1 ./g8r add-host www web
 
 This creates the host definition,
 and assigns it a secret which is used to bootstrap and download updates.
-The tool will print out the server secret and a bootstrapping URL.
+The tool will print out the host directory and secret.
+Run `./g8r make` to render the host's scripts,
+and `./g8r host-info www` to see the bootstrapping URL.
 
 If the VPS already exists,
 you can provision it manually by logging on to your VPS and running as root:
@@ -126,7 +128,7 @@ you can provision it manually by logging on to your VPS and running as root:
 Or if you have configured and enabled the [Linode integration](docs/LINODE.md),
 you can create the VPS and bootstrap it like so:
 
-    ./tree/linode/deploy.sh web-www-SECRET
+    ./g8r deploy www
 
 Once you have created and provisioned the server,
 you may want to update /etc/hosts on your Governator Server:
@@ -138,6 +140,14 @@ you may want to update /etc/hosts on your Governator Server:
 
 ### Adding another entire domain
 
+    # add-domain <domain> [<var=value> ...]
+    ./g8r add-domain example.net
+
+This creates `tree/hosts-example.net/`.
+Any extra `var=value` arguments are appended to its `000_base.vars`.
+Add hosts to it by passing the domain as the third argument to `add-host`:
+
+    ./g8r add-host www web example.net
 
 
 

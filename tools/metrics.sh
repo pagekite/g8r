@@ -13,7 +13,7 @@ while [ "$3" != "" ]; do
     METRIC="$1"
     MTYPE="$2"
     MVAL="$3"
-    cat <<tac >"g8r_${METRIC_GROUP}.prom.tmp"
+    cat <<tac >>"g8r_${METRIC_GROUP}.prom.tmp"
 # HELP g8r_${METRIC} This is a Governator metric 
 # TYPE g8r_${METRIC} ${MTYPE}
 g8r_${METRIC} ${MVAL}

@@ -116,14 +116,14 @@ class JsonSetter:
                     data[dkey][didx] = dval
                     changes += 1
 
-        elif op == ('+=', 'addition'):
+        elif op in ('+=', 'addition'):
             if didx is None:
                 data[dkey] += dval
             else:
                 data[dkey][didx] += dval
             changes += 1
 
-        elif op == ('-=', 'subtract'):
+        elif op in ('-=', 'subtract'):
             if didx is None:
                 data[dkey] -= dval
             else:
