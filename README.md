@@ -160,6 +160,27 @@ Add hosts to it by passing the domain as the third argument to `add-host`:
     ./g8r add-host www web example.net
 
 
+## A Word About Security
+
+The security of the Governator rests on the same foundations
+as the security of the web itself;
+TLS encryption protects our secrets and
+TLS certificates guarantee hosts fetch their settings from the right place.
+
+This does mean if the web server hosting your Governator is compromised,
+or you lose control over your DNS records or TLS certificates,
+your Governated servers are at risk.
+
+This might be addressed at a later date.
+But for now the assumption is that
+the system should support automated CI/CD style updates,
+leaving no choice but to trust the server anyway.
+
+(This is comparable to Ansible running with a trusted control node.
+And like Ansible,
+the Governator takes extra steps (age encryption)
+to protect the most sensitive secrets within the system itself.)
+
 
 ## But Why?
 
