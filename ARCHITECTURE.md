@@ -1,0 +1,206 @@
+# Governator (g8r) Architecture
+
+g8r provisions and manages a small fleet of servers.
+It treats server configuration like a **static website**:
+templates and variables are rendered by `make` into shell scripts,
+which are served over HTTPS.
+Managed hosts **pull** those scripts with `curl`/`wget` and run them.
+
+
+## Two kinds of code
+
+The project contains two kinds of code that are easy to confuse:
+
+**Recipes**
+: Jinja2 templates in `tree/recipes/` (`NNN_name.jinja-sh`).
+  They describe how to configure a managed host,
+  similar to a Ansible role or playbook.
+  `g8r make` renders each recipe once per host
+  into `tree/hosts-<domain>/<host-secret>/NNN_name.sh`,
+  and that rendered output runs **on the managed host**.
+  You edit the recipe, never the rendered output.
+  Users are expected to change and add recipes.
+
+**The g8r system**
+: `g8r` and `tools/`.
+  This is the machinery that renders recipes, manages the inventory,
+  runs automations and talks to hosts.
+  Most of it runs **on the Governator server**.
+  A small subset (`g8r`, `tools/*.py`, `metrics.sh`, `healthy.sh`,
+  `fragment-run.sh`) is also bundled into `g8r-tools.tar.gz`
+  and installed on each host to run the rendered recipes.
+
+In this document "recipe" always means the first kind,
+and "tool" means the second.
+
+
+## Big picture
+
+```
+ GOVERNATOR SERVER
+   tree/recipes/*.jinja-sh + vars
+     |  g8r make  (make + tools/jinjatool.py)
+     v
+   tree/hosts-<domain>/<host-secret>/*.sh   (rendered recipes)
+     |  symlinked as exposed/hosts/<host-secret>/
+     v
+   static HTTPS web server  <-----------------------------+
+     |                                                   |
+ ----|---------------------------------------------------|----
+     v                                                   |
+ MANAGED HOST                                            |
+   curl .../000_bootstrap.sh | bash      (once)          |
+   900_update.sh (cron) wgets new rendered recipes,      |
+     runs changed 1*.sh via `g8r run`                    |
+   GET .../events/?bootstrapped=<secret>  ---------------+
+                                          (lands in access log)
+ ------------------------------------------------------------
+ GOVERNATOR SERVER
+   web server access log
+     |
+     v
+   tools/automation_runner.py   (g8r system tools)
+     -> event-handle.sh, update_variables.py, g8r make, ...
+```
+
+`g8r ssh`, `g8r push` and `g8r update` (over SSH)
+are also available for when a person wants to act right away.
+
+## Directory layout
+
+`g8r`
+: Single bash CLI.
+  Server-side commands (`make`, `add-host`, `push`, `secrets`, ...)
+  and host-side commands (`run`, `ls`, `run-fragment`, `secret-sh`).
+  The same file is shipped to hosts.
+
+`tools/`
+: The g8r system's tools:
+  `jinjatool.py` (renderer),
+  `g8r.makefile`,
+  `automation_runner.py`,
+  `update_variables.py`,
+  `json_edit.py`,
+  metrics and backup helpers,
+  and `*-add.sh`/`init.sh`.
+
+`tree/`
+: The "site source":
+  variables, recipes, skeletons,
+  per-domain and per-host directories,
+  `automations.json`,
+  and `status/` (runtime state, gitignored).
+
+`tree/recipes/`
+: Recipes:
+  templates for code that runs on managed hosts
+  (`NNN_name.jinja-sh`).
+
+`tree/skeletons/<type>/`
+: A host type:
+  symlinks into `recipes/` plus default config.
+  `add-host` copies one of these.
+
+`tree/hosts-<domain>/<type>-<name>-<random>/`
+: One directory per host.
+  Its name is the host's secret.
+
+`tree/canaries/`
+: Symlinks to hosts that get updates first.
+  `g8r make` emits `HOST_UPDATE` when their output changes.
+
+`tree/<provider>/`
+: VPS provider integration (`linode/`),
+  used by `g8r deploy`.
+
+`exposed/`
+: Symlinked into the web root as `g8r-<domain>`.
+  Only `hosts/`, `files/` and `events/` are reachable.
+
+`private/`
+: Data that must never be served (such as fetched backups).
+  Gitignored.
+
+`docs/help/*.txt`
+: Text printed by `g8r help <cmd>`
+  and by commands used wrongly.
+
+## Key design decisions
+
+1. **Pull, not push.**
+   Hosts fetch their own rendered recipes over plain HTTPS.
+   The only server needed is a static web server.
+   Conditional HTTP fetches decide whether anything changed.
+2. **Secret URLs are the access control.**
+   A host's directory name includes 12 random characters.
+   That name is what lets a host fetch its rendered recipes,
+   so it must never be listed,
+   logged publicly or committed to a public forge.
+   `init.sh` recommends a private git branch per deployment.
+3. **Static-site-generator build.**
+   Everything is Jinja2 rendered by `jinjatool.py` and driven by `make`.
+   jinjatool records which files each template opens and writes `.depend`,
+   so only affected outputs are rebuilt.
+   Template extensions map to outputs:
+   `.jinja-sh`→`.sh`,
+   `.jinja-json`→`.json`,
+   `.jinja`/`.md`→`.html`.
+4. **Layered variables.**
+   Starting from `JINJATOOL_ROOT` and going down to the output's directory,
+   each level loads
+   `000_base.vars` → `001_config.yml` → `002_config.json` →
+   `009_automation.json`.
+   Deeper levels override shallower ones (global → domain → host).
+   Shell-style `.vars` files are also sourced by bash tools,
+   so keep them `key='value'` only.
+5. **Reuse through symlinks.**
+   Hosts share recipes by symlinking them, not by copying.
+   To customise one host,
+   replace its symlink with a real file.
+6. **Recipe numbering is behaviour.**
+   On the host, rendered recipes run in lexicographic order.
+   `000_bootstrap` runs once.
+   `1NN_*` recipes run automatically on bootstrap and update.
+   `8NN`/`9NN` recipes run on demand or from cron.
+   `g8r run` skips a recipe whose rendered content has already run
+   (use `--force` to override),
+   and archives and logs every run under `/var/lib/g8r/logs`.
+7. **Fragments.**
+   A recipe can contain sections between `BEGIN_G8R_<NAME>`
+   and `END_G8R_<NAME>` lines
+   (for example `HEALTH_CHECK` or `BACKUP`).
+   `fragment-run.sh` runs the recipe's header
+   (everything up to the first blank line)
+   plus only that section,
+   so each fragment can run on its own.
+8. **Events through the access log.**
+   Hosts report in by requesting `…/events/?<event>=<secret>`.
+   `automation_runner.py` tails the web log,
+   turns matching lines into events,
+   and runs automations in the fixed order given in `automations.json`,
+   one at a time.
+   A command can trigger a later automation
+   by printing `AUTOMATION: NAME {json}`,
+   and `run_once` prevents running the same thing twice.
+   Cron-like `scheduled_events` match regexes against a formatted timestamp.
+9. **State is JSON files.**
+   Inventory (`host.json`, `009_automation.json`)
+   and runtime status (`tree/status/*.json`) are plain JSON.
+   They are changed with `json_edit.py`
+   and copied between files by `update_variables.py`
+   (for example,
+   picking up versions from a manifest
+   or applying canary versions everywhere).
+   No database.
+10. **Secrets with age.**
+    Each domain has a `secrets.age` encrypted to the admin's SSH key.
+    `g8r secrets -g <host>` re-encrypts the shared part
+    plus the `#host=<name>` section to the host's own age id,
+    which the host reported through an event.
+    On the host,
+    `g8r run` decrypts and sources it.
+11. **Minimal, stable dependencies.**
+    bash, make, curl/wget, rsync, python3 (jinja2, markdown, yaml), age, jq.
+    The goal is tooling that keeps working for years without upkeep.
+
+See `CLAUDE.md` for coding and style guidelines.
