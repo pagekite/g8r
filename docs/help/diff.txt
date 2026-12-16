@@ -10,6 +10,9 @@ With `-a`, `-d` or a list of hosts, print the full diff.
 `g8r diff` records what you reviewed, and `g8r publish` only publishes
 builds that have not changed since.
 
+If anything would change and no hold is in force, `g8r diff` holds
+automated builds for 30 minutes while you review (see `g8r help hold`).
+
 File names in the diff use host names instead of host secrets,
 but the scripts themselves contain secrets,
 so do not share the output.

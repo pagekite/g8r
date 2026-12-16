@@ -47,6 +47,7 @@ class AutomationRunner:
             path_to_configs = DEFAULT_CONFIG_FILES
 
         g8r_home = os.getenv('G8R_HOME') or DEFAULT_G8R_HOME
+        self.hold_file = os.path.join(g8r_home, 'build', '.hold')
         self.path_to_configs = []
         for ptc in path_to_configs:
             if not ptc.startswith('/'):
@@ -63,6 +64,11 @@ class AutomationRunner:
         self.ran_recently = {}
         self.config = {}
         self.keep_running = True
+
+        # What was deferred during a hold is not persisted, so a restart
+        # rebuilds once to catch up on anything a previous run deferred.
+        self.deferred = True
+        self.hold_warned = None
 
     def my_time(self, ts):
          return datetime.datetime.fromtimestamp(ts).strftime("%A %B %Y-%m-%d %Hh%Mm%Ss")
@@ -250,6 +256,22 @@ class AutomationRunner:
             self.stderr("%s FAILED: %s\n!! %s: %s"
                 % (event, cmd_string, type(e).__name__, e))
 
+    def check_hold(self):
+        """Returns a description of the hold in force, or None."""
+        try:
+            with open(self.hold_file, 'r') as fd:
+                who, until = fd.read().split()[:2]
+            until = int(until)
+        except (OSError, ValueError):
+            return None
+        if until > time.time():
+            return 'held by %s until %s' % (who, self.my_time(until))
+        if self.hold_warned != until:
+            self.hold_warned = until
+            self.stderr('Hold by %s expired at %s, ignoring it.'
+                % (who, self.my_time(until)))
+        return None
+
     def check_schedule(self):
         now = int(time.time())
         while self.sched_last_ran < now:
@@ -302,8 +324,24 @@ class AutomationRunner:
         _process_events(self.check_all_logs())
         _process_events(self.check_schedule())
 
+        # During a hold, builds wait; once released, one REBUILD catches up.
+        hold_defers = self.config.get('hold_defers', [])
+        hold = self.check_hold()
+        if not hold and self.deferred and hold_defers:
+            self.deferred = False
+            if 'REBUILD' not in events_seen:
+                self.stdout(' * Not held: catching up with REBUILD')
+                events_seen['REBUILD'] = [{}]
+
         for automation in self.automations:
             event, cmd, args = automation[0], automation[1], automation[2:]
+            if event in events_seen and event in hold_defers:
+                hold = self.check_hold()
+                if hold:
+                    self.stdout(' * %s deferred: %s' % (event, hold))
+                    del events_seen[event]
+                    self.deferred = True
+                    continue
             if event in events_seen:
                 if args:
                     for info in events_seen[event]:

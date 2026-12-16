@@ -166,6 +166,13 @@ add `g8r_auto_publish='n'` to `tree/000_base.vars`. Then:
 
 `./g8r publish` refuses to publish a host you have not reviewed,
 or whose build changed since your last `./g8r diff`.
+When it shows changes, `./g8r diff` also holds automated builds
+for 30 minutes,
+so they do not change what you are reviewing.
+For longer work in `tree/`,
+`./g8r hold` holds them until 06:00 the next morning,
+and `./g8r release` lets them run again.
+See `./g8r help hold`.
 
 Changes made by automations then also wait for `./g8r publish`,
 and canary `HOST_UPDATE` automations are not triggered

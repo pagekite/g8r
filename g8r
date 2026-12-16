@@ -47,6 +47,8 @@ case "$COMMAND" in
             export G8R_LOCKED=y
         fi
 
+        # Manual builds ignore a hold (the holder needs them); just say so.
+        "$G8R_TOOLS"/build-hold.sh status || true
         "$G8R_TOOLS"/build-sync.sh
         "$G8R_TOOLS"/update_variables.py
         (cd "$G8R_HOME"/build && { make -j4 "${@:-all}" || make "${@:-all}"; })
@@ -64,6 +66,14 @@ case "$COMMAND" in
 
     diff)
         "$G8R_TOOLS"/hosts-publish.sh --diff "$@" | $PAGER
+        ;;
+
+    hold)
+        exec "$G8R_TOOLS"/build-hold.sh hold "$@"
+        ;;
+
+    release)
+        exec "$G8R_TOOLS"/build-hold.sh release
         ;;
 
     init)
@@ -545,7 +555,9 @@ tac
     init       Peform basic setup of the Governator Server
     make       Rebuild scripts in \$G8R_HOME/build (and publish them,
                unless g8r_auto_publish='n')
-    diff       Show what \`g8r publish\` would change
+    diff       Show what \`g8r publish\` would change (and hold builds)
+    hold       Hold automated builds (until 06:00 by default)
+    release    Release a hold
     publish    Publish built scripts to hosts, or roll back
 
     add-domain Add a new domain (run w/o args for help)

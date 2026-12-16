@@ -85,6 +85,10 @@
     }
   ],
 
+  "#81": "While `g8r hold` is in force, these automations are deferred.",
+  "#82": "After release, REBUILD runs once to catch up.",
+  "hold_defers": ["REBUILD", "HOST_UPDATE"],
+
   "#91": "These are the automations themselves: names and shell commands.",
   "#92": "They always run in the same order, at most one at a time.",
   "#93": "Automations may output 'AUTOMATION: NAME' to STDOUT to trigger",

@@ -169,6 +169,14 @@ are also available for when a person wants to act right away.
    `g8r diff` records a fingerprint of each host's build it showed
    (`build/.reviewed.<user>`),
    and a manual `g8r publish` refuses hosts whose build changed since.
+   `g8r hold` (`tools/build-hold.sh`, file `build/.hold`) asks the
+   automation runner to defer the automations in `hold_defers`
+   (normally `REBUILD`, `HOST_UPDATE`) until 06:00 or a given time;
+   after it ends, the runner runs `REBUILD` once to catch up
+   (also once at runner start).
+   `g8r diff` takes a 30 minute hold if it shows changes
+   and none is in force,
+   and a manual `g8r publish` releases it.
 2. **Secret URLs are the access control.**
    A host's directory name includes 12 random characters.
    That name is what lets a host fetch its rendered recipes,

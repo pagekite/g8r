@@ -1,0 +1,28 @@
+Usage: g8r hold [<time>]
+       g8r release
+
+Hold builds by automations while you work on `tree/`.
+
+While a hold is in force, the automation runner defers the automations
+listed in `hold_defers` in `automations.json` (normally `REBUILD` and
+`HOST_UPDATE`). Others, such as recording host events, still run.
+After the hold ends, the runner runs `REBUILD` once to catch up,
+which publishes as usual unless `g8r_auto_publish='n'`.
+
+Your own `g8r make` and `g8r publish` are not affected.
+
+The hold lasts until 06:00 the next morning (or this morning, before
+06:00), or until <time>: `30m`, `2h`, or anything `date -d` accepts.
+An expired hold is ignored. `g8r release` ends it at once.
+
+`g8r diff` takes a 30 minute hold if it shows changes and none is in force,
+so automations do not rebuild what you are reviewing;
+a successful `g8r publish` releases that hold.
+`g8r make` and `g8r diff` show the hold in force.
+
+Examples:
+
+    g8r hold
+    g8r hold 2h
+    g8r hold 'today 17:00'
+    g8r release

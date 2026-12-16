@@ -128,6 +128,8 @@ if [ "$MODE" = "diff" ]; then
                 "$a" "$b" || true
         done
     done
+    # Keeps automations from rebuilding what is being reviewed.
+    [ "$CHANGED" = 1 ] && build-hold.sh diff
     exit $CHANGED
 fi
 
@@ -248,8 +250,16 @@ for d in "exposed/$NEW"/*/ ${LIVE:+"exposed/$LIVE"/*/}; do
 done
 CHANGED=$(echo "$CHANGED" | tr ' ' '\n' | grep -v '^$' | sort -u || true)
 
+# A manual publish ends the review that `g8r diff` held builds for.
+done_reviewing() {
+    if [ "$MODE" = "publish" ] && [ "$REVIEWED" = "y" ] && [ "$DRY_RUN" = "n" ]; then
+        build-hold.sh publish
+    fi
+}
+
 if [ "$CHANGED" = "" ]; then
     echo "Nothing to publish." >&2
+    done_reviewing
     exit 0
 fi
 for secret in $CHANGED; do
@@ -269,6 +279,7 @@ fi
 mv -T exposed/.hosts.tmp exposed/hosts
 trap - EXIT
 echo "Published: $NEW" >&2
+done_reviewing
 
 # shellcheck disable=SC2086 ## Glob wanted
 (cd exposed && ls -1d -- $SNAP_GLOB) | sort -r \
