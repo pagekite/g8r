@@ -254,11 +254,17 @@ are also available for when a person wants to act right away.
 7. **Fragments.**
    A recipe can contain sections between `BEGIN_G8R_<NAME>`
    and `END_G8R_<NAME>` lines
-   (for example `HEALTH_CHECK` or `BACKUP`).
+   (for example `HEALTH_CHECK` or `BACKUPS`).
    `fragment-run.sh` runs the recipe's header
    (everything up to the first blank line)
    plus only that section,
    so each fragment can run on its own.
+   `BACKUPS` fragments may do their own work,
+   and report problems by appending a line to `$G8R_BACKUP_PROBLEMS`
+   (a failing fragment is logged automatically).
+   The `HEALTH_CHECK` of `900_hourly-cron` reports `backups` unhealthy
+   unless that log is empty and was truncated by a run
+   within the last 26 hours.
 8. **Events through the access log.**
    Hosts report in by requesting `…/events/?<event>=<url-secret>`.
    `event-handle.sh` only accepts a known URL secret,

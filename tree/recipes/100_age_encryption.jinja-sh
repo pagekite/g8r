@@ -41,7 +41,7 @@ exit 0
 #
 
 RECIPIENT=$(age-keygen -y "$G8R_ID_FILE")
-curl -s "${G8R_PING_URL}?host={{host_g8r_secret}}&age_id=$RECIPIENT" || true
+curl -s "${G8R_PING_URL}?host={{host_g8r_secret}}&age_id=$RECIPIENT" >/dev/null || true
 
 #END_G8R_BACKUPS#
 

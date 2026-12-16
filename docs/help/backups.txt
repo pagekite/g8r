@@ -12,5 +12,42 @@ listed by the equivalent `g8r hosts` command.
 
 ## About g8r backups
 
-FIXME: STUFF ABOUT BACKUPS
+Hosts make their backups at 05:00 every day, in `/var/lib/g8r/backups/`.
+`g8r backups` fetches that whole folder over rsync.
+
+Set what gets backed up with the host's `BACKUPS` variable
+(see `g8r help add-host`). `tgz:<path>` adds a path to the daily
+`backups-dNNh05.tgz` archive. `tgz:auto` adds the g8r logs.
+
+Any recipe can also add a `BACKUPS` fragment, which runs as part of
+the daily backup. Mark it with `BEGIN_G8R_BACKUPS` and `END_G8R_BACKUPS`
+lines (see existing recipes). A fragment can:
+
+  - Add paths to the .tgz archive by printing a single line:
+
+        echo "G8R_TGZ_BACKUPS='/path/one /path/two'"
+
+  - Do work of its own, such as dumping a database. Write the results
+    to `$G8R_BACKUPS` so they get fetched, or to a path you add to the
+    .tgz archive.
+
+What a fragment prints on stdout is run as shell code by the backup
+job, so print nothing else there. Send output from other commands to
+stderr or to /dev/null.
+
+If a fragment exits non-zero, that is logged as a backup problem.
+For other problems, the fragment should append a line describing the
+problem to `$G8R_BACKUP_PROBLEMS`.
+
+## Backup health
+
+Every backup run rewrites `$G8R_BACKUP_PROBLEMS`
+(`/var/lib/g8r/backups/problems.log`). A run that finishes leaves it
+empty unless something logged a problem. A run that dies partway
+leaves the line "Backup run did not finish" in it.
+
+The host's health check reports the `backups` service as unhealthy
+unless that log is empty and was written within the last
+`g8r_healthy_backup_mins` minutes (default 1560, which is 26 hours).
+New hosts show backups as unhealthy until their first backup run.
 
