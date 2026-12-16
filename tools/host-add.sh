@@ -74,9 +74,6 @@ if [ "$IPv6" != "" ]; then
         "g8r_hosts/${HOST_NAME}/ipv6" append "$IPv6" >/dev/null
 fi
 
-cd "$G8R_TREE/../exposed/hosts" || exit 3
-ln -fs "$HOST_DIR" . || exit 4
-
 cat <<tac
 ADDED_HOST_DIR='$HOST_DIR'
 ADDED_HOST_SECRET='$HOST_SECRET'

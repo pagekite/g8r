@@ -4,6 +4,9 @@
 # website or g8r script tree. It knows how to ask jinjatool.py to calculate
 # dependencies and update itself with whatever rules are necessary.
 #
+# g8r runs this in build/, a mirror of tree/ made of symlinks, so the
+# generated files never land in tree/.
+#
 JINJATOOL_VARS = 000_base.vars:001_config.yml:002_config.json:009_automation.json
 JINJATOOL_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 JINJATOOL := $(abspath $(JINJATOOL_ROOT)/../tools)/jinjatool.py
@@ -15,7 +18,7 @@ EXCLUDE = grep -v -e /bin/ -e /canaries/ -e /hosts/ -e /skeletons/ -e /recipes
 MAKE_ONLY ?= cat
 TARGETS = find -L . -name \*.jinja* -o -name \*.md \
             |$(MAKE_ONLY) |$(EXCLUDE) \
-            |grep -v -e '.swp$$' -e '.py$$' -e '~$$' -e 'README.md' -e 'PLAN.md' |sort \
+            |grep -v -e '/\.' -e '.swp$$' -e '.py$$' -e '~$$' -e 'README.md' -e 'PLAN.md' |sort \
             |sed -e 's/md$$/html/g' \
                  -e 's/jinja-txt$$/txt/g' \
                  -e 's/jinja-rss$$/rss/g' \
@@ -68,38 +71,16 @@ loop: .depend
 %.jinja: %.jinja.py
 	(cd $(<D); ./$(<F)) > $@
 
-%.jinja:
-	@touch $@
-
-%.jinja-rss:
-	@touch $@
-
-%.jinja-json:
-	@touch $@
-
-%.jinja-js:
-	@touch $@
-
-%.jinja-sh:
-	@touch $@
-
 %.md: %.md.py
 	(cd $(<D); ./$(<F)) > $@
-
-%.md:
-	@touch $@
-
-%.md-jinja:
-	@touch $@
-
-%.html-jinja:
-	@touch $@
 
 .depend.up:
 	touch .depend.up
 
+# dir= applies to every following argument, so Markdown pages go last:
+# they are rendered from the top directory, like the %.html: %.md rule.
 .depend: Makefile .depend.up recipes skeletons
-	find . -type f \
+	find -L . -type f \
           |grep -e /bin/ -e '.jinja' -e '.py$$' -e '.vars$$' -e '.yml$$' \
           |$(MAKE_ONLY) \
           |xargs chmod go-rwx
@@ -107,8 +88,12 @@ loop: .depend
          export JINJATOOL_ROOT=$(JINJATOOL_ROOT); \
          export JINJATOOL_VARS=$(JINJATOOL_VARS); \
          $(JINJATOOL) --deps \
-            `find . -name \*.jinja\* |$(EXCLUDE) |grep -v .swp |sort` \
-            `find . -name \*.md -printf "MP_RFC822_FILE=%p $$M:%p\\n" |sort` \
-        ) |$(EXCLUDE) >.depend
+            `find . -name \*.jinja\* |$(EXCLUDE) |grep -v -e '/\.' -e .swp -e '\.py$$' |sort \
+              |sed -e 's/^\(.*\)\.jinja-\(sh\|json\|js\|txt\|rss\)$$/&:\1.\2/' \
+                   -e 's/^\(.*\)\.jinja$$/&:\1.html/'` \
+            dir="$$PWD" \
+            `find . -name \*.md |$(EXCLUDE) |grep -v -e README.md -e PLAN.md |sort \
+              |sed -e "s|^\(.*\)\.md$$|MP_RFC822_FILE=& $$M:\1.html|"` \
+        ) >.depend
 
 include .depend

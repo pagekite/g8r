@@ -1,0 +1,20 @@
+Usage: g8r diff [-a | -d <domain> | <host1 host2 ... hostN>]
+
+Show what `g8r publish` would change:
+the difference between the scripts hosts can download now
+(`exposed/hosts/`) and those built by `g8r make` (`build/`).
+
+With no arguments, print one line per host with pending changes.
+With `-a`, `-d` or a list of hosts, print the full diff.
+
+`g8r diff` records what you reviewed, and `g8r publish` only publishes
+builds that have not changed since.
+
+File names in the diff use host names instead of host secrets,
+but the scripts themselves contain secrets,
+so do not share the output.
+
+Examples:
+
+    g8r diff
+    g8r diff www.example.org

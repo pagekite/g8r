@@ -8,13 +8,16 @@ and be authenticated with permission to create stackscripts.
 Press ENTER to continue, CTRL+C to abort.
 tac
 read -r
+cd "$(dirname "$0")" || exit 1
+# The StackScript ID is configuration, so it is kept in tree/.
+SCRIPT_JSON="../../tree/linode/bootstrap-script.json"
 if [ "$(which linode-cli)" = "" ]; then
     echo 'Sorry, linode-cli not found on your PATH. Aborting.'
     exit 1
 fi
 
-if [ -e 'bootstrap-script.json' ]; then
-    SCRIPT_ARG="$(jq .id bootstrap-script.json)"
+if [ -e "$SCRIPT_JSON" ]; then
+    SCRIPT_ARG="$(jq .id "$SCRIPT_JSON")"
 else
     SCRIPT_ARG=""
 fi
@@ -34,5 +37,6 @@ linode-cli stackscripts $SCRIPT_WHAT --json \
     --is_public false \
     --script "$(cat StackScript.sh)" $SCRIPT_ARG \
     |jq --indent 2 '.[0]' \
-    |tee bootstrap-script.json \
-||rm -f bootstrap-script.json 
+    |tee "$SCRIPT_JSON.new" \
+&& mv -f "$SCRIPT_JSON.new" "$SCRIPT_JSON" \
+|| rm -f "$SCRIPT_JSON.new"

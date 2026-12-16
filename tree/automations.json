@@ -67,7 +67,7 @@
     {
       "pre_conditions": {},
       "group_by": ["tree/hosts-*"],
-      "read": ["$GROUP/*/800_update-schedule.json"],
+      "read": ["build/$GROUP_NAME/*/800_update-schedule.json"],
       "map": {
         "g8r_update_schedule": "g8r_update_schedule"
       },

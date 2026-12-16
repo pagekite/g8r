@@ -1,4 +1,8 @@
 tree/**/*.sh
+build/
+exposed/hosts
+exposed/hosts.*
+exposed/.hosts.tmp
 tree/status/**
 tmp/
 exposed/files/**

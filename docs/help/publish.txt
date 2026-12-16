@@ -1,0 +1,58 @@
+Usage: g8r publish [-n] [--no-review] [-a | -d <domain> | <host1 ... hostN>]
+       g8r publish --rollback <snapshot>
+
+Copy the scripts built by `g8r make` from `build/` to `exposed/hosts/`,
+where managed hosts download them on their next update.
+
+Each publish writes a new snapshot directory,
+`exposed/hosts.<hex unix time>/`, and then switches the
+`exposed/hosts` symlink to it, so hosts never see a half-written set.
+Files that did not change are hard-linked from the live snapshot
+and keep their times, so hosts do not download them again.
+
+With no arguments, or with `-a`, all hosts are published
+and removed hosts are dropped.
+With `-d` or a list of hosts, only those hosts change;
+all others are copied from the live snapshot.
+A host that has not been built is left as it is.
+
+Options:
+
+    -n           Dry run: show which hosts would change
+    --no-review  Publish without checking that it was reviewed
+    --rollback   Make an older snapshot live again (see below)
+
+Every host published must have been reviewed with `g8r diff` first,
+and its build must not have changed since (for example, rebuilt by
+an automation). Otherwise `g8r publish` stops and lists the hosts;
+run `g8r diff` again. The check is per user.
+
+Canary hosts (`tree/canaries/`) that changed trigger a `HOST_UPDATE`
+automation. This only works when the automation runner ran the
+publish (through `g8r make`): when you run `g8r publish` yourself,
+the `AUTOMATION: HOST_UPDATE` lines it prints are not acted on.
+
+Older snapshots are kept for rollback: 5 by default,
+set `G8R_PUBLISH_KEEP` to change this.
+
+Rollback copies the live snapshot to a new one,
+copies in every file that differs in the chosen snapshot
+with a fresh time (so `wget -N` on the hosts fetches it),
+and removes files the chosen snapshot does not have.
+Unchanged files keep their times.
+If the snapshot name is wrong, the available ones are listed.
+
+The first publish moves an old `exposed/hosts/` directory
+to `exposed/hosts.pre-publish/`. Delete it once things work.
+
+Only one build or publish runs at a time. If one is already running,
+`g8r publish` stops with an error. Set `G8R_LOCK_WAIT=y` to wait instead.
+
+`g8r make` publishes all hosts by itself, without review,
+unless `g8r_auto_publish='n'` is set in `tree/000_base.vars`.
+
+Examples:
+
+    g8r publish -n
+    g8r publish www.example.org
+    g8r publish --rollback 6b21d2c6

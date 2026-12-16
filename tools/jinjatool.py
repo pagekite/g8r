@@ -70,21 +70,23 @@ AUTO_TOC_RE = re.compile(r'<!-- TOC: ((?:[Hh]\d+\s*)*) *-->', flags=re.S)
 CODEBLOCKS_RE = re.compile(r'```(\S*)\n(.*?)```', flags=re.S)
 
 # This lets us spy on which files get opened, for calculating dependencies.
+# Paths are recorded even if opening fails: a missing input may be one
+# make knows how to create.
 REAL_OPEN = open
 OPENED_FILES = set()
 
 def open(fn, *args, **kwargs):
-    global OPENED_FILES
-    try:
-        rv = REAL_OPEN(fn, *args, **kwargs)
-        OPENED_FILES.add(os.path.abspath(fn))
-        return rv
-    except:
-#       sys.stderr.write('Failed to open: %s\n' % fn)
-        raise
+    OPENED_FILES.add(os.path.abspath(fn))
+    return REAL_OPEN(fn, *args, **kwargs)
 
-jinja2.open = open
-jinja2.utils.open = open
+
+# Records templates (including includes and extends) through the public
+# loader API, which is stable across Jinja2 versions.
+class TrackingLoader(jinja2.FileSystemLoader):
+    def get_source(self, environment, template):
+        source, filename, uptodate = super().get_source(environment, template)
+        OPENED_FILES.add(os.path.abspath(filename))
+        return source, filename, uptodate
 
 
 def toc_friendly_markdown(text):
@@ -202,8 +204,8 @@ class JinjaToolExtension(Extension):
             return None
 
     def _ls(self, dirname, pattern=r'^[^\.]'):
+        OPENED_FILES.add(os.path.abspath(dirname))
         try:
-            OPENED_FILES.add(os.path.abspath(dirname))
             return sorted([fn for fn in os.listdir(dirname)
                            if re.search(pattern, fn)])
         except (OSError, IOError):
@@ -427,7 +429,7 @@ def MakeJinjaEnvironment(jinjatool_root):
     if jinjatool_root:
         searchpath[:0] = [jinjatool_root]
     env = jinja2.Environment(
-        loader=jinja2.FileSystemLoader(searchpath=searchpath),
+        loader=TrackingLoader(searchpath=searchpath),
         autoescape=True,
         extensions=['jinja2.ext.do',
                     JinjaToolExtension])
@@ -444,10 +446,13 @@ def Main():
 
     jinjatool_root = os.getenv('JINJATOOL_ROOT')
     jinja_env = MakeJinjaEnvironment(jinjatool_root)
-    variables = {}
-    variables.update(os.environ)
-    variables.update({
+    # Variables from the environment and the command line; variables
+    # loaded from files apply only to the template they were loaded for.
+    base_variables = {}
+    base_variables.update(os.environ)
+    base_variables.update({
         'now': int(time.time())})
+    variables = base_variables
     depcheck = False
     basedir = os.path.abspath('.')
 
@@ -473,7 +478,7 @@ def Main():
 
         if '=' in arg:
             k, v = arg.split('=', 1)
-            variables[k] = v
+            base_variables[k] = v
 
         elif arg.startswith('-'):
             arg = arg.lstrip('-')
@@ -482,6 +487,7 @@ def Main():
             elif arg == 'nodeps':
                 depcheck = False
             elif arg.startswith('vars='):
+                variables = base_variables
                 load_vars_from_file(os.path.abspath(arg[5:]))
 
         else:
@@ -490,6 +496,7 @@ def Main():
             inrelpath = os.path.relpath(inpath)
             if not os.path.exists(inpath):
                 raise ValueError("Missing file: %s" % inpath)
+            variables = copy.copy(base_variables)
 
             # Check for jinjatool.vars files, with output-specific variables
             opathvars = os.path.dirname(os.path.abspath(ofile or infile))
@@ -509,26 +516,27 @@ def Main():
                 data = bytes(template.render(variables), 'utf-8')
                 os.chdir(basedir)
             except:
+                os.chdir(basedir)
                 if depcheck:
+                    # What was read before the failure is still needed.
                     print('# FAILED DEPS: %s' % inpath)
-                    continue
                 else:
                     raise
 
             if depcheck:
-                deps = sorted([os.path.relpath(o) for o in OPENED_FILES])
-                if ofile:
-                    relofile = os.path.relpath(os.path.abspath(ofile))
-                    if relofile in deps:
-                        deps.remove(relofile)
-                    print('%s: %s' % (relofile, ' '.join(
-                        os.path.relpath(os.path.abspath(os.path.realpath(d)))
-                        for d in deps)))
-                else:
-                    deps.remove(inrelpath)
-                    print('%s: %s'  % (inrelpath, ' '.join(
-                        os.path.relpath(os.path.abspath(os.path.realpath(d)))
-                        for d in deps)))
+                # Paths are not resolved through symlinks, so they match
+                # make's targets (which may be links to the real files).
+                deps = sorted(set(os.path.relpath(o) for o in OPENED_FILES))
+                target = (os.path.relpath(os.path.abspath(ofile))
+                          if ofile else inrelpath)
+                if target in deps:
+                    deps.remove(target)
+                print('%s: %s' % (target, ' '.join(deps)))
+                # Like `gcc -MP`: an empty rule lets make build a missing
+                # input if it has a rule for it, and otherwise carry on.
+                for d in deps:
+                    if not os.path.exists(d):
+                        print('%s:' % d)
 
                 # Clear caches so each dependency list is correct
                 jinja_env = MakeJinjaEnvironment(jinjatool_root)

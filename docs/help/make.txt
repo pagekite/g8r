@@ -5,6 +5,19 @@ This is the command you run after editing anything under `tree/`.
 It takes care of updating/migrating variables and rebuilding the
 per-domain and per-host configuration scripts.
 
+Everything is built in `build/`, which mirrors `tree/` with symlinks;
+`tree/` only holds sources and configuration.
+Do not edit files in `build/`: change them in `tree/`.
+
+When building `all` (the default), `g8r make` then runs
+`g8r publish -a`, so hosts can fetch the result,
+unless `g8r_auto_publish='n'` is set in `tree/000_base.vars`.
+In that case, review with `g8r diff` and run `g8r publish` yourself.
+
+Only one build or publish runs at a time. If one is already running
+(perhaps started by an automation), `g8r make` stops with an error;
+run it again when that is done. Set `G8R_LOCK_WAIT=y` to wait instead.
+
 The `make` step is run twice if the first invocation fails, because
 some targets depend on variables produced by other targets in the
 same run. This is normal and not an error.

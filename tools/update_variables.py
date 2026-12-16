@@ -6,7 +6,9 @@
 # When an update rule is applied, variables (values) are first gathered from
 # one or more JSON files (using shell globbing rules to select input files),
 # renamed as necessary and then written to another set of JSON files (again,
-# globbing).
+# globbing). With `group_by`, paths may use $GROUP (the matched path)
+# and $GROUP_NAME (its last component, e.g. to read the same group from
+# build/).
 #
 # Use cases:
 #   - Pick up new version numbers from a manifest and update canary configs
@@ -77,7 +79,9 @@ class VaryVariables:
         yielded = 0
         for filespec in sorted(filespecs):
             if group:
-                filespec = filespec.replace('$GROUP', group)
+                filespec = filespec.replace(
+                    '$GROUP_NAME', os.path.basename(group)
+                    ).replace('$GROUP', group)
             for fn in sorted(glob.glob(filespec)):
                 yield fn
                 yielded += 1
@@ -85,7 +89,9 @@ class VaryVariables:
             for filespec in sorted(filespecs):
                 if '*' not in filespec and '?' not in filespec:
                     if group:
-                        filespec = filespec.replace('$GROUP', group)
+                        filespec = filespec.replace(
+                            '$GROUP_NAME', os.path.basename(group)
+                            ).replace('$GROUP', group)
                     yield filespec
 
     def groups(self, rule):

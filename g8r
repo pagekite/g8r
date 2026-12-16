@@ -24,30 +24,46 @@ trap cleanup EXIT
 case "$COMMAND" in
 
     automate)
+        # Automations wait for a build or publish in progress instead of
+        # failing, so no change is dropped.
+        export G8R_LOCK_WAIT=y
         exec "$G8R_TOOLS"/automation_runner.py "$@"
         ;;
 
     make)
-	MARKER=$(cd "$G8R_HOME" && pwd)/.update-marker
-	touch "$MARKER"
+        # One build or publish at a time; the lock is inherited by publish.
+        # People get an error rather than wait, so they never publish a
+        # build they did not review; automations set G8R_LOCK_WAIT=y.
+        mkdir -p "$G8R_HOME"/build
+        if [ "${G8R_LOCKED:-}" = "" ]; then
+            exec 9>>"$G8R_HOME"/build/.lock
+            if [ "${G8R_LOCK_WAIT:-n}" = "y" ]; then
+                flock 9
+            elif ! flock -n 9; then
+                echo "Busy, another build or publish is running: $(cat "$G8R_HOME"/build/.lock)" >&2
+                exit 1
+            fi
+            echo "pid $$: g8r make $*" >"$G8R_HOME"/build/.lock
+            export G8R_LOCKED=y
+        fi
 
+        "$G8R_TOOLS"/build-sync.sh
         "$G8R_TOOLS"/update_variables.py
-        cd "$G8R_HOME"/tree
-        make -j4 "${@:-all}" || make "${@:-all}"
+        (cd "$G8R_HOME"/build && { make -j4 "${@:-all}" || make "${@:-all}"; })
 
-	# If any of the hosts under canaries have changed, we trigger
-	# a HOST_UPDATE automation. But we set a run_once ID, so this
-	# only happens if the contents actually changed.
-	find -L "$G8R_HOME"/tree/canaries \
-	    -type f -name index.html -newer "$MARKER" \
-	|while read FN; do
-	    host_secret=$(basename "$(dirname "$FN")")
-	    run_once_id="up/$host_secret/$(md5sum "$FN" |cut -f1 -d\ )"
-	    echo AUTOMATION: HOST_UPDATE \{\
-	        \"host\": \""$host_secret"\",\
-	        \"run_once\": \""$run_once_id"\"\}
-        done
-	rm -f "$MARKER"
+        # shellcheck disable=SC1091 ## Don't expect shellcheck to check the vars
+        source "$G8R_HOME"/tree/000_base.vars
+        if [ "${g8r_auto_publish:-y}" = "y" ] && [[ " ${*:-all} " == *" all "* ]]; then
+            exec "$G8R_TOOLS"/hosts-publish.sh --no-review -a
+        fi
+        ;;
+
+    publish)
+        exec "$G8R_TOOLS"/hosts-publish.sh "$@"
+        ;;
+
+    diff)
+        "$G8R_TOOLS"/hosts-publish.sh --diff "$@" | $PAGER
         ;;
 
     init)
@@ -73,7 +89,7 @@ case "$COMMAND" in
         [ "$host_domain" = "$host_name" ] \
             && host_domain="${g8r_governating_domain:?Default domain unset, please run: g8r init}"
 
-        if cd tree/hosts-"$host_domain" 2>/dev/null; then
+        if cd build/hosts-"$host_domain" 2>/dev/null; then
             host_secret=$(jq -r .g8r_hosts"[\"$host_name\"]".secret config-cache.json)
             if [ "$host_secret" != "" ] && [ "$host_secret" != null ]; then
                 if [ "$COMMAND" = "host-dir" ]; then
@@ -94,10 +110,11 @@ case "$COMMAND" in
         [ "$target" = "" ] && echo "Usage: g8r host-cfg [--json] <host>" >&2 && exit 1
         umask 0077
         cd "$G8R_HOME"
-        if cd tree/"$target" 2>/dev/null; then
+        [ -e build/"$target" ] || "$G8R_TOOLS"/build-sync.sh
+        if cd build/"$target" 2>/dev/null; then
             target_dir=$(pwd)
             ln -s ../../recipes/config-cache.jinja-$T .g8r-tmp-$$.jinja-$T
-            (cd "$G8R_HOME/tree" \
+            (cd "$G8R_HOME/build" \
                 && make "$target_dir"/.g8r-tmp-$$.$T >/dev/null \
                 && cat "$target_dir"/.g8r-tmp-$$.$T)
             rm -f .g8r-tmp-*
@@ -200,7 +217,7 @@ tac
 
     etc-hosts)
         echo "About to update /etc/hosts - sudo may prompt for a password." >&2
-        for etc_hosts in ./tree/hosts-*/101_etc-hosts.sh; do
+        for etc_hosts in ./build/hosts-*/101_etc-hosts.sh; do
             sudo "${etc_hosts}"
         done
         ;;
@@ -223,8 +240,10 @@ tac
         # shellcheck disable=SC2048 ## Happy for white-space to expand
         for H in $*; do
             H=$(g8r host-secret "$H")
-            [ "$H" != "" ] && [ ! -e "exposed/hosts/$H/host.json" ] && echo -e "Host not found or ambiguous: $1" >&2
-            if [ "$H" = "" ] || [ ! -e "exposed/hosts/$H/host.json" ]; then
+            # shellcheck disable=SC2144 ## At most one domain has this host
+            [ "$H" != "" ] && [ ! -e tree/hosts-*/"$H"/host.json ] && echo -e "Host not found or ambiguous: $1" >&2
+            # shellcheck disable=SC2144 ## At most one domain has this host
+            if [ "$H" = "" ] || [ ! -e tree/hosts-*/"$H"/host.json ]; then
                 cat "$G8R_HOME/docs/help/rm-host.txt" >&2
                 exit 1
             fi
@@ -235,13 +254,13 @@ tac
             echo -e "Press ENTER to remove $HOST_FQDN: (CTRL+C aborts)\\n - $HOST_DIR" >&2
             # shellcheck disable=SC2162 ## We do not care about the output
             read
-            rm -vrf exposed/hosts/"$H" tree/hosts-*/"$H" tree/status/*"$H"*
+            rm -vrf tree/hosts-*/"$H" tree/status/*"$H"*
             json_edit.py tree/hosts-"$host_domain"/009_automation.json \
                 "g8r_hosts" remove "$host_name" \
                 "g8r_update_schedule" remove "$host_name"
             json_edit.py tree/status/summary.json "status" remove "$H"
             json_edit.py tree/status/metrics.json "metrics" remove "$HOST_FQDN"
-            echo "IMPORTANT: Run 'g8r make' to avoid stale data."
+            echo "IMPORTANT: Run 'g8r make' (and 'g8r publish -a') to avoid stale data."
         done
         ;;
 
@@ -343,12 +362,14 @@ tac
         # shellcheck disable=SC2048
         for host in $*; do
             host_dir=$(g8r host-dir "$host")
-            if [ -e "$G8R_TREE/$host_dir/$script" ]; then
+            # Only published scripts, so `g8r publish` stays the review step.
+            host_dir="$G8R_HOME/exposed/hosts/$(basename "$host_dir")"
+            if [ -e "$host_dir/$script" ]; then
                 tdir=/var/lib/g8r/scripts/
                 (
-                    if ! g8r scp-to "$host" "$tdir" "$G8R_TREE/$host_dir/$script"; then
+                    if ! g8r scp-to "$host" "$tdir" "$host_dir/$script"; then
                         g8r ssh "$host" mkdir -p "$tdir"
-                        g8r scp-to "$host" "$tdir" "$G8R_TREE/$host_dir/$script"
+                        g8r scp-to "$host" "$tdir" "$host_dir/$script"
                     fi
                     if [ "$G8R_PARALLEL" = "y" ]; then
                         g8r ssh "$host" "g8r run \"$script\" </dev/null >/dev/null 2>&1 &"
@@ -375,7 +396,7 @@ tac
 		&& cd "$TARGET" 2>/dev/null \
 		|| cd "$G8R_TREE/hosts-$TARGET/" 2>/dev/null \
 	        || cd "$G8R_TREE/hosts-"*"/$TARGET/" 2>/dev/null; then
-	    if [ -e config-cache.json ] && [ ! -e host.json ]; then
+	    if [ -e config-cache.jinja-json ] && [ ! -e host.json ]; then
 		if [ "$MODE" = "-e" ]; then
 		    RCPT="secrets-rcpts.txt"
 	            if [ ! -e "$RCPT" ]; then
@@ -522,7 +543,10 @@ tac
 tac
             [ -e "$G8R_HOME/tools/domain-add.sh" ] && cat <<tac
     init       Peform basic setup of the Governator Server
-    make       Rebuild scripts by running make in \$G8R_HOME/tree
+    make       Rebuild scripts in \$G8R_HOME/build (and publish them,
+               unless g8r_auto_publish='n')
+    diff       Show what \`g8r publish\` would change
+    publish    Publish built scripts to hosts, or roll back
 
     add-domain Add a new domain (run w/o args for help)
     add-host   Add a new host (run w/o args for help)

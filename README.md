@@ -127,7 +127,7 @@ this form is preferred:
 This creates the host definition,
 and assigns it a secret which is used to bootstrap and download updates.
 The tool will print out the host directory and secret.
-Run `./g8r make` to render the host's scripts,
+Run `./g8r make` to render and publish the host's scripts,
 and `./g8r host-info www` to see the bootstrapping URL.
 
 If the VPS already exists,
@@ -146,6 +146,47 @@ you may want to update /etc/hosts on your Governator Server:
     ./g8r etc-hosts
 
 (Actually updating public DNS is a TODO/FIXME item.)
+
+
+### Building, reviewing and publishing
+
+`tree/` holds sources and configuration only.
+`./g8r make` builds everything in `build/`,
+a mirror of `tree/` made of symbolic links,
+and by default publishes the result right away,
+so hosts pick it up on their next update.
+
+To review changes first,
+add `g8r_auto_publish='n'` to `tree/000_base.vars`. Then:
+
+    ./g8r make                   # build into build/
+    ./g8r diff                   # which hosts would change
+    ./g8r diff www.example.org   # the full diff for one host
+    ./g8r publish                # publish all hosts
+
+`./g8r publish` refuses to publish a host you have not reviewed,
+or whose build changed since your last `./g8r diff`.
+
+Changes made by automations then also wait for `./g8r publish`,
+and canary `HOST_UPDATE` automations are not triggered
+by a publish you run yourself.
+
+Each publish is a new snapshot under `exposed/`.
+The last 5 are kept,
+and `./g8r publish --rollback <snapshot>` makes an older one live again.
+See `./g8r help publish`.
+
+**Upgrading:**
+older versions built scripts inside `tree/`
+and served them through symlinks in `exposed/hosts/`.
+The first `./g8r make` after upgrading builds in `build/`,
+moves the old `exposed/hosts/` to `exposed/hosts.pre-publish/`
+and replaces it with the snapshot symlink.
+Rendered files left in `tree/`
+(`*.sh`, `*.html`, `config-cache.*`, rendered `*.json`)
+are no longer used and can be deleted;
+`git status --ignored tree` lists them, but keep `tree/status/`.
+Delete `tree/Makefile` too, if you still have it.
 
 
 ### Adding another entire domain

@@ -16,4 +16,5 @@ fi
 source <(g8r host-cfg "$target")
 vps_provider=${g8r_vps_provider:-linode}
 
-exec tree/"$vps_provider"/deploy.sh "$target"
+[ -e build/"$vps_provider"/deploy.sh ] || g8r make
+exec build/"$vps_provider"/deploy.sh "$target"

@@ -3,10 +3,11 @@
 </head><body>
 
 <ul>
-{% for file in ls('.') -%}
-  {%- if file[-3:] == '.sh' %}
-    <li><a href="{{ file }}">{{ file }}</a> [{{ cat(file)|hash('md5') }}]</li>
-  {%- endif %}
+{#- Scripts are named after their templates, so the dependencies record
+    every script, even before it has been built. -#}
+{% for template in ls('.', '^[^.].*\\.jinja-sh$') -%}
+  {%- set file = template[:-9] + '.sh' %}
+    <li><a href="{{ file }}">{{ file }}</a> [{{ (cat(file) or '')|hash('md5') }}]</li>
 {%- endfor %}
 </ul>
 

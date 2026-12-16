@@ -16,7 +16,7 @@ The project contains two kinds of code that are easy to confuse:
   They describe how to configure a managed host,
   similar to a Ansible role or playbook.
   `g8r make` renders each recipe once per host
-  into `tree/hosts-<domain>/<host-secret>/NNN_name.sh`,
+  into `build/hosts-<domain>/<host-secret>/NNN_name.sh`,
   and that rendered output runs **on the managed host**.
   You edit the recipe, never the rendered output.
   Users are expected to change and add recipes.
@@ -38,11 +38,14 @@ and "tool" means the second.
 
 ```
  GOVERNATOR SERVER
-   tree/recipes/*.jinja-sh + vars
-     |  g8r make  (make + tools/jinjatool.py)
+   tree/recipes/*.jinja-sh + vars          (sources and state only)
+     |  g8r make: build-sync.sh mirrors tree/ as symlinks,
+     |            make + tools/jinjatool.py run in build/
      v
-   tree/hosts-<domain>/<host-secret>/*.sh   (rendered recipes)
-     |  symlinked as exposed/hosts/<host-secret>/
+   build/hosts-<domain>/<host-secret>/*.sh  (rendered recipes)
+     |  g8r diff (review), g8r publish
+     v
+   exposed/hosts -> hosts.<hex-time>/<host-secret>/*.sh  (snapshot)
      v
    static HTTPS web server  <-----------------------------+
      |                                                   |
@@ -90,6 +93,19 @@ are also available for when a person wants to act right away.
   per-domain and per-host directories,
   `automations.json`,
   and `status/` (runtime state, gitignored).
+  Only sources and state: nothing is built here,
+  and there is no Makefile.
+  Automations write the variables they change here.
+
+`build/`
+: Where `g8r make` builds.
+  `tools/build-sync.sh` mirrors `tree/`:
+  real directories, and a symlink to the `tree/` path of every file,
+  plus `build/Makefile` → `tools/g8r.makefile`.
+  Generated files are the only regular files in it.
+  Tools must write to `tree/`, never through links in `build/`:
+  replacing or removing a link makes `build/` disagree with `tree/`.
+  Gitignored.
 
 `tree/recipes/`
 : Recipes:
@@ -107,7 +123,7 @@ are also available for when a person wants to act right away.
 
 `tree/canaries/`
 : Symlinks to hosts that get updates first.
-  `g8r make` emits `HOST_UPDATE` when their output changes.
+  `g8r publish` emits `HOST_UPDATE` when their output changes.
 
 `tree/<provider>/`
 : VPS provider integration (`linode/`),
@@ -115,7 +131,12 @@ are also available for when a person wants to act right away.
 
 `exposed/`
 : Symlinked into the web root as `g8r-<domain>`.
-  Only `hosts/`, `files/` and `events/` are reachable.
+  Only `hosts/`, `files/`, `events/` and `ui/` are reachable.
+  `hosts` is a symlink to the live snapshot `hosts.<hex-time>/`,
+  written by `g8r publish` (`tools/hosts-publish.sh`)
+  from the generated files in `build/hosts-*/<secret>/`.
+  Older snapshots are kept for `g8r publish --rollback`.
+  `ui` links to `build/ui`.
 
 `private/`
 : Data that must never be served (such as fetched backups).
@@ -130,7 +151,23 @@ are also available for when a person wants to act right away.
 1. **Pull, not push.**
    Hosts fetch their own rendered recipes over plain HTTPS.
    The only server needed is a static web server.
-   Conditional HTTP fetches decide whether anything changed.
+   Conditional HTTP fetches (`wget -N`, by file time)
+   decide whether anything changed.
+   `g8r publish` writes a whole new snapshot and swaps one symlink,
+   so hosts see the old set or the new one, never a mix.
+   Unchanged files are hard-linked from the live snapshot
+   to keep their times;
+   a rollback gives restored files a fresh time,
+   because `wget -N` skips files older than the host's copy.
+   `g8r make` publishes by itself unless `g8r_auto_publish='n'`.
+   Builds and publishes are serialized with `flock` on `build/.lock`.
+   People get an error if one is already running,
+   so they never publish a build they did not review;
+   `g8r automate` sets `G8R_LOCK_WAIT=y`, so automations wait instead.
+   Review is not locked:
+   `g8r diff` records a fingerprint of each host's build it showed
+   (`build/.reviewed.<user>`),
+   and a manual `g8r publish` refuses hosts whose build changed since.
 2. **Secret URLs are the access control.**
    A host's directory name includes 12 random characters.
    That name is what lets a host fetch its rendered recipes,
@@ -141,6 +178,17 @@ are also available for when a person wants to act right away.
    Everything is Jinja2 rendered by `jinjatool.py` and driven by `make`.
    jinjatool records which files each template opens and writes `.depend`,
    so only affected outputs are rebuilt.
+   It records paths as seen from `build/` (not resolved through links),
+   and records files even when they are missing:
+   each missing one also gets an empty rule (like `gcc -MP`),
+   so make builds it first if it has a rule for it,
+   and otherwise carries on.
+   An output that reads an optional file that never appears
+   is therefore rebuilt on every `make`;
+   publish only ships real changes.
+   `.depend` is recomputed when sources are added or removed
+   (`build-sync.sh` touches `.depend.up`) or recipes and skeletons change,
+   not when a template is edited to read a new file.
    Template extensions map to outputs:
    `.jinja-sh`→`.sh`,
    `.jinja-json`→`.json`,
@@ -200,7 +248,8 @@ are also available for when a person wants to act right away.
     On the host,
     `g8r run` decrypts and sources it.
 11. **Minimal, stable dependencies.**
-    bash, make, curl/wget, rsync, python3 (jinja2, markdown, yaml), age, jq.
+    bash, make, curl/wget, rsync, flock, python3 (jinja2, markdown, yaml),
+    age, jq.
     The goal is tooling that keeps working for years without upkeep.
 
 See `CLAUDE.md` for coding and style guidelines.
