@@ -16,6 +16,7 @@ if ! cd tree/hosts-*/"$HOST" 2>/dev/null; then
     echo "Unknown host: $HOST" >&2
     exit 2
 fi
+HOST_DIR="$(pwd)"
 # shellcheck disable=SC1090,SC1091
 source <(g8r host-cfg "$HOST")
 cd "$G8R_HOME"
@@ -39,7 +40,7 @@ fi
 case "$EVENT" in
     age-id)
 	AGE_ID="$5"
-        CHANGED=$(json_edit.py tree/hosts-*/${HOST}/009_automation.json \
+        CHANGED=$(json_edit.py "$HOST_DIR"/009_automation.json \
             "age_id" = "$AGE_ID" )
 	;;
     drain)

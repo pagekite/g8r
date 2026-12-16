@@ -12,5 +12,215 @@
     }
   },
   "g8r_update_schedule": {
+    "myhost": {
+      "W00w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W01w1h06": [
+        "RESTART",
+        "Restart services"
+      ],
+      "W02w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W03w1h06": [
+        "REBOOT",
+        "Reboot server"
+      ],
+      "W04w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W05w1h06": [
+        "RESTART",
+        "Restart services"
+      ],
+      "W06w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W07w1h06": [
+        "REBOOT",
+        "Reboot server"
+      ],
+      "W08w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W09w1h06": [
+        "RESTART",
+        "Restart services"
+      ],
+      "W10w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W11w1h06": [
+        "REBOOT",
+        "Reboot server"
+      ],
+      "W12w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W13w1h06": [
+        "RESTART",
+        "Restart services"
+      ],
+      "W14w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W15w1h06": [
+        "REBOOT",
+        "Reboot server"
+      ],
+      "W16w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W17w1h06": [
+        "RESTART",
+        "Restart services"
+      ],
+      "W18w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W19w1h06": [
+        "REBOOT",
+        "Reboot server"
+      ],
+      "W20w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W21w1h06": [
+        "RESTART",
+        "Restart services"
+      ],
+      "W22w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W23w1h06": [
+        "REBOOT",
+        "Reboot server"
+      ],
+      "W24w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W25w1h06": [
+        "RESTART",
+        "Restart services"
+      ],
+      "W26w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W27w1h06": [
+        "REBOOT",
+        "Reboot server"
+      ],
+      "W28w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W29w1h06": [
+        "RESTART",
+        "Restart services"
+      ],
+      "W30w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W31w1h06": [
+        "REBOOT",
+        "Reboot server"
+      ],
+      "W32w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W33w1h06": [
+        "RESTART",
+        "Restart services"
+      ],
+      "W34w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W35w1h06": [
+        "REBOOT",
+        "Reboot server"
+      ],
+      "W36w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W37w1h06": [
+        "RESTART",
+        "Restart services"
+      ],
+      "W38w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W39w1h06": [
+        "REBOOT",
+        "Reboot server"
+      ],
+      "W40w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W41w1h06": [
+        "RESTART",
+        "Restart services"
+      ],
+      "W42w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W43w1h06": [
+        "REBOOT",
+        "Reboot server"
+      ],
+      "W44w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W45w1h06": [
+        "RESTART",
+        "Restart services"
+      ],
+      "W46w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W47w1h06": [
+        "REBOOT",
+        "Reboot server"
+      ],
+      "W48w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W49w1h06": [
+        "RESTART",
+        "Restart services"
+      ],
+      "W50w1h06": [
+        "UPGRADE",
+        "Install all available OS package upgrades (security updates)"
+      ],
+      "W51w1h06": [
+        "REBOOT",
+        "Reboot server"
+      ]
+    }
   }
 }

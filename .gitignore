@@ -4,6 +4,7 @@ exposed/hosts
 exposed/hosts.*
 exposed/.hosts.tmp
 tree/status/**
+tree/manifest-backups.json
 tmp/
 exposed/files/**
 private/

@@ -83,7 +83,7 @@ loop: .depend
 	find -L . -type f \
           |grep -e /bin/ -e '.jinja' -e '.py$$' -e '.vars$$' -e '.yml$$' \
           |$(MAKE_ONLY) \
-          |xargs chmod go-rwx
+          |xargs chmod o-rwx
 	(export M=$(MP_RFC822); \
          export JINJATOOL_ROOT=$(JINJATOOL_ROOT); \
          export JINJATOOL_VARS=$(JINJATOOL_VARS); \

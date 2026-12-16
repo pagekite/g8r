@@ -186,6 +186,9 @@ are also available for when a person wants to act right away.
    An output that reads an optional file that never appears
    is therefore rebuilt on every `make`;
    publish only ships real changes.
+   To avoid that, `build-sync.sh` creates empty (`{}`) state files
+   that automations fill in later
+   (`tree/status/*.json`, `tree/manifest-backups.json`).
    `.depend` is recomputed when sources are added or removed
    (`build-sync.sh` touches `.depend.up`) or recipes and skeletons change,
    not when a template is edited to read a new file.

@@ -14,6 +14,15 @@ export PATH G8R_HOME
 
 mkdir -p build
 
+# State files that templates read but automations only create later.
+# A missing input is rebuilt on every make, so start with empty ones
+# (templates treat a missing file as {} anyway).
+mkdir -p tree/status
+for f in tree/status/summary.json tree/status/events.json \
+    tree/status/metrics.json tree/manifest-backups.json; do
+    [ -e "$f" ] || echo '{}' >"$f"
+done
+
 # A new or removed source makes make recompute dependencies.
 changed() {
     touch build/.depend.up

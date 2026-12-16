@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-{%- set g8r_status = (cat('../../status/summary.json')|from_json) %}
+{%- set g8r_status = (cat('/status/summary.json')|from_json) %}
 {%- if g8r_hosts|default({})|length < 1 %}
 #
 # No hosts defined, doing nothing.
