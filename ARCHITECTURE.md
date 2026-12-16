@@ -197,6 +197,12 @@ are also available for when a person wants to act right away.
    and the manifests is keyed by FQDN.
    `tree/` still holds other private settings,
    so `init.sh` recommends a private git branch per deployment.
+   With `g8r_governator_ips` set,
+   hosts reach the Governator at those addresses:
+   `000_bootstrap` and `101_etc-hosts` pin them in `/etc/hosts`,
+   and the bootstrap command (`g8r host-info`, the Linode StackScript)
+   uses `curl --resolve` with the first one,
+   so DNS changes cannot redirect hosts.
 3. **Static-site-generator build.**
    Everything is Jinja2 rendered by `jinjatool.py` and driven by `make`.
    jinjatool records which files each template opens and writes `.depend`,

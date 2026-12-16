@@ -208,7 +208,7 @@ TLS certificates guarantee hosts fetch their settings from the right place.
 
 This does mean if the web server hosting your Governator is compromised,
 or you lose control over your DNS records or TLS certificates,
-your Governated servers are at risk.
+your Governated servers may be at risk.
 
 This might be addressed at a later date.
 But for now the assumption is that

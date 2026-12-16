@@ -103,6 +103,23 @@ chattr +i /etc/resolv.conf  # Mark immutable, so DHCP doesn't overwrite
 {%- else %}# g8r_custom_resolver undefined, /etc/resolv.conf unchanged{% endif %}
 
 
+{% if g8r_governator_ips|default('') -%}
+#############################################################################
+# Reach the Governator at its known addresses, not whatever DNS says.
+# 101_etc-hosts replaces this block with the full one later.
+#
+if ! grep -q "G8R_HOSTS_BEGIN:{{ host_domain }}" /etc/hosts; then
+    cat <<tac >>/etc/hosts
+##[ Governator generated hosts, do not edit ]########G8R_HOSTS_BEGIN:{{ host_domain }}###
+{%- for ip in g8r_governator_ips.split() %}
+{{ ip }}    {{ g8r_governator_hostname }}
+{%- endfor %}
+##[ End of Governator generated hosts ]################G8R_HOSTS_END:{{ host_domain }}###
+tac
+fi
+{%- else %}# g8r_governator_ips undefined, using DNS to find the Governator{% endif %}
+
+
 #############################################################################
 # If we have backups for this host, download and extract them first.
 # The rest of bootstrap may overwrite some of the contents if it clashes.

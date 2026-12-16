@@ -18,6 +18,9 @@ sed -e '/G8R_HOSTS_BEGIN:{{ host_domain }}/,/G8R_HOSTS_END:{{ host_domain }}/ d'
 (
 cat <<tac
 ##[ Governator generated hosts, do not edit ]########G8R_HOSTS_BEGIN:{{ host_domain }}###
+{%- for ip in (g8r_governator_ips|default('')).split() %}
+{{ ip }}    {{ g8r_governator_hostname }}
+{%- endfor %}
 {% for host_name in g8r_hosts|default({}) %}{% set info = g8r_hosts[host_name] %}
 {%-   set fqdns = [host_name +'.'+ host_domain] %}
 {%-   set drained = 'drained' in g8r_status.get('status', {}).get(host_name + '.' + host_domain, {}) %}

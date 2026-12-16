@@ -48,6 +48,7 @@ read
 # These are the variables we are configuring
 g8r_governating_domain=example.org
 g8r_governator_hostname=g8r.example.org
+g8r_governator_ips=
 g8r_admin_email=root@example.org
 g8r_url_base="https://$g8r_governator_hostname/g8r-$g8r_governating_domain"
 g8r_vps_provider=linode
@@ -68,6 +69,7 @@ save() {
     cat <<tac >"$OUTPUT"
 g8r_governating_domain='$g8r_governating_domain'
 g8r_governator_hostname='$g8r_governator_hostname'
+g8r_governator_ips='$g8r_governator_ips'
 g8r_admin_email='$g8r_admin_email'
 g8r_url_base='https://$g8r_governator_hostname/g8r-$g8r_governating_domain'
 g8r_vps_provider='$g8r_vps_provider'
@@ -183,6 +185,13 @@ g8r_admin_email=$(ask \
 g8r_governator_hostname=$(ask \
     '5. What is the public DNS domain name of this host?' \
     g8r_governator_hostname $g8r_governator_hostname)
+
+# Suggest what DNS says today; once saved, hosts no longer ask DNS.
+[ "$g8r_governator_ips" = "" ] && g8r_governator_ips=$(
+    getent ahosts "$g8r_governator_hostname" | awk '{print $1}' | uniq | xargs)
+g8r_governator_ips=$(ask \
+    '5b. Which IP addresses serve that name? (Space separated, preferred first)' \
+    g8r_governator_ips "$g8r_governator_ips")
 
 # shellcheck disable=SC1090
 save && source "$OUTPUT"

@@ -213,6 +213,14 @@ case "$COMMAND" in
         target="$(g8r host-dir "${1:-}")"
         [ "$target" = "" ] && echo "Usage: g8r host-info <host>" >&2 && exit 1
         url_secret="$("$G8R_TOOLS"/host-url-secret.sh "$target")"
+        # shellcheck disable=SC1091 ## Don't expect shellcheck to check the vars
+        source "$G8R_HOME"/tree/000_base.vars
+        resolve=""
+        # shellcheck disable=SC2086,SC2154 ## Only the first address
+        ip=$(set -- ${g8r_governator_ips:-} && echo "${1:-}")
+        [ "$ip" != "" ] && [ "${ip/:/}" != "$ip" ] && ip="[$ip]"
+        # shellcheck disable=SC2154 ## Set in 000_base.vars
+        [ "$ip" != "" ] && resolve="--resolve '$g8r_governator_hostname:443:$ip' "
         # shellcheck disable=SC1090,SC1091
         source <(g8r host-cfg "$target")
         host_dir="$G8R_HOME/tree/$target"
@@ -226,6 +234,9 @@ IPv4: ${ipv4:-none}
 IPv6: ${ipv6:-none}
 Bootstrap URL:
     $g8r_url_base/hosts/$url_secret/000_bootstrap.sh
+
+Bootstrap command (run as root on the host):
+    curl ${resolve}$g8r_url_base/hosts/$url_secret/000_bootstrap.sh |bash
 
 tac
         ;;
