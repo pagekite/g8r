@@ -320,7 +320,7 @@ done_reviewing
 # When run by hand, nothing acts on these lines. They name hosts, not
 # secrets, as they end up in logs.
 CANARIES=$(for c in tree/canaries/*; do
-    [ -L "$c" ] && readlink -f "$c"
+    if [ -L "$c" ]; then readlink -f "$c"; fi
 done)
 for secret in $CHANGED; do
     hd="${HOSTDIR_OF[$secret]:-}"
