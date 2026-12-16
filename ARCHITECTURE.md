@@ -100,7 +100,8 @@ are also available for when a person wants to act right away.
 `build/`
 : Where `g8r make` builds.
   `tools/build-sync.sh` mirrors `tree/`:
-  real directories, and a symlink to the `tree/` path of every file,
+  real directories, and a relative symlink to the `tree/` path
+  of every file (so a copied checkout builds its own `tree/`),
   plus `build/Makefile` → `tools/g8r.makefile`.
   Generated files are the only regular files in it.
   Tools must write to `tree/`, never through links in `build/`:

@@ -6,11 +6,11 @@ cd "$G8R_HOME"
 PATH="$G8R_HOME:$G8R_HOME/tools:$PATH"
 export PATH G8R_HOME
 
-# Mirror tree/ into build/: real directories, and a symlink to the tree/
-# path of every file or symlink. make runs in build/, so everything it
-# generates stays out of tree/. Generated files are the only regular
-# files in build/. tree/ must not contain a Makefile, so nobody builds
-# there by accident; build/Makefile is created here instead.
+# Mirror tree/ into build/: real directories, and a relative symlink to
+# the tree/ path of every file or symlink. make runs in build/, so
+# everything it generates stays out of tree/. Generated files are the
+# only regular files in build/. tree/ must not contain a Makefile, so
+# nobody builds there by accident; build/Makefile is created here.
 
 mkdir -p build
 
@@ -26,6 +26,19 @@ done
 # A new or removed source makes make recompute dependencies.
 changed() {
     touch build/.depend.up
+}
+
+# Points build/<path> at <target> (relative to G8R_HOME) with a relative
+# link, so a copied or moved checkout never reads the original tree/.
+# Replaces whatever is there if it points anywhere else.
+link() {
+    local path="$1" target="$2" ups
+    ups=$(echo "$path" | tr -cd / | sed -e 's|/|../|g')
+    if [ "$(readlink "build/$path" || true)" != "../$ups$target" ]; then
+        rm -f "build/$path"
+        ln -s "../$ups$target" "build/$path"
+        changed
+    fi
 }
 
 # Directories (and their generated files) that left tree/
@@ -53,17 +66,8 @@ done
 
 (cd tree && find . ! -type d ! -name Makefile) | while read -r f; do
     # Dangling links in tree/ would be removed and re-added every run.
-    [ -e "tree/$f" ] || continue
-    if [ ! -L "build/$f" ]; then
-        # A regular file here is stale output from a source that is new.
-        rm -f "build/$f"
-        ln -s "$G8R_HOME/tree/${f#./}" "build/$f"
-        changed
-    fi
+    # A regular file in its place is stale output; link() replaces it.
+    link "${f#./}" "tree/${f#./}"
 done
 
-if [ ! -L build/Makefile ]; then
-    rm -f build/Makefile
-    ln -s "$G8R_HOME/tools/g8r.makefile" build/Makefile
-    changed
-fi
+link Makefile tools/g8r.makefile

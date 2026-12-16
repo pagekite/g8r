@@ -20,7 +20,7 @@ cat <<tac
 ##[ Governator generated hosts, do not edit ]########G8R_HOSTS_BEGIN:{{ host_domain }}###
 {% for host_name in g8r_hosts|default({}) %}{% set info = g8r_hosts[host_name] %}
 {%-   set fqdns = [host_name +'.'+ host_domain] %}
-{%-   set drained = 'drained' in g8r_status.get(host_secret, {}) %}
+{%-   set drained = 'drained' in g8r_status.get('status', {}).get(info.secret, {}) %}
 {%-   for domain, dinfo in (g8r_service_domains|default({})).items() %}
 {%-     if host_name in dinfo.hosts %}
 {%-       if (dinfo.hosts|length < 2) or not drained %}
