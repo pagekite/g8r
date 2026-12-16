@@ -84,34 +84,38 @@ case "$COMMAND" in
         cd "$G8R_HOME"
         # shellcheck disable=SC1091 ## Don't expect shellcheck to check the vars
         source tree/000_base.vars
-        target="$1"
-        if cd tree/hosts-*/"$target" 2>/dev/null; then
-            if [ "$COMMAND" = "host-dir" ]; then
-                p=$(pwd)
-                echo "$(basename "$(dirname "$p")")/$(basename "$p")"
-            else
-                echo "$target"
-            fi
-            exit 0
-        fi
-        host_name=${target/%.*/}
-        host_domain=${target/#${host_name}./}
-        [ "$host_domain" = "$host_name" ] \
-            && host_domain="${g8r_governating_domain:?Default domain unset, please run: g8r init}"
-
-        if cd build/hosts-"$host_domain" 2>/dev/null; then
-            host_secret=$(jq -r .g8r_hosts"[\"$host_name\"]".secret config-cache.json)
-            if [ "$host_secret" != "" ] && [ "$host_secret" != null ]; then
-                if [ "$COMMAND" = "host-dir" ]; then
-                    echo "$(basename "$(pwd)")/$host_secret"
-                else
-                    echo "$host_secret"
+        target="${1:-}"
+        hd=""
+        # shellcheck disable=SC2206 ## Glob wanted
+        dirs=(tree/hosts-*/"$target"/host.json)
+        if [ "$target" = "" ]; then
+            true
+        elif [ -e "tree/${target%/}/host.json" ]; then
+            hd="${target%/}"
+        elif [ ${#dirs[@]} = 1 ] && [ -e "${dirs[0]}" ]; then
+            hd=$(dirname "${dirs[0]#tree/}")
+        else
+            host_name=${target/%.*/}
+            host_domain=${target/#${host_name}./}
+            [ "$host_domain" = "$host_name" ] \
+                && host_domain="${g8r_governating_domain:-}"
+            for f in tree/hosts-"${host_domain:-?}"/*/host.json; do
+                if [ -e "$f" ] && jq -e --arg n "$host_name" '.g8r_hosts|has($n)' "$f" >/dev/null; then
+                    hd=$(dirname "${f#tree/}")
                 fi
-                exit 0
-            fi
+            done
+            # Hosts report in with their URL secret.
+            [ "$hd" = "" ] && hd=$("$G8R_TOOLS"/host-url-secret.sh -r "$target" 2>/dev/null || true)
         fi
-        echo "Host not found for '$target'" >&2
-        exit 1
+        if [ "$hd" = "" ]; then
+            echo "Host not found for '$target'" >&2
+            exit 1
+        fi
+        if [ "$COMMAND" = "host-dir" ]; then
+            echo "$hd"
+        else
+            exec "$G8R_TOOLS"/host-url-secret.sh "$hd"
+        fi
         ;;
 
     host-cfg)
@@ -156,20 +160,20 @@ case "$COMMAND" in
 
         for ddir in $DOMAINS; do
             # shellcheck disable=SC2015,SC2010
-            HOST_DIRS=$(cd "$ddir" && ls -d1 -- *-*-* | grep -e "$G8R_HOST_LIMIT" || true)
-            for host_secret in $HOST_DIRS; do
-                host_dir="$ddir/$host_secret"
+            HOST_DIRS=$(cd "$ddir" && ls -d1 -- host-* | grep -e "$G8R_HOST_LIMIT" || true)
+            for host_id in $HOST_DIRS; do
+                host_dir="$ddir/$host_id"
                 if [ -e "$host_dir/host.json" ]; then
                     case $MODE in
                         hsec)
-                            echo "$host_secret"
+                            "$G8R_TOOLS"/host-url-secret.sh "$host_dir"
                             ;;
                         hdir)
                             echo "$host_dir"
                             ;;
                         *)
                             # shellcheck disable=SC1090,SC1091
-                            source <(g8r host-cfg "$host_secret")
+                            source <(g8r host-cfg "$host_dir")
                             ipv4=$(jq -r ".g8r_hosts[\"${host_name}\"].ipv4[0]" "$host_dir/host.json")
                             ipv4=${ipv4//null/-}
                             ipv6=$(jq -r ".g8r_hosts[\"${host_name}\"].ipv6[0]" "$host_dir/host.json")
@@ -177,7 +181,7 @@ case "$COMMAND" in
                             case $MODE in
                                 all)
                                     printf "%15s %32s %-19s %s\\n" \
-                                        "$ipv4" "$ipv6" "$host_name.$host_domain" "$host_secret"
+                                        "$ipv4" "$ipv6" "$host_name.$host_domain" "$host_id"
                                     ;;
                                 ipv4)
                                     [ "$ipv4" != "-" ] && echo "$ipv4"
@@ -206,11 +210,12 @@ case "$COMMAND" in
         ;;
 
     host-info)
-        target="$(g8r host-secret "${1:-}")"
+        target="$(g8r host-dir "${1:-}")"
         [ "$target" = "" ] && echo "Usage: g8r host-info <host>" >&2 && exit 1
+        url_secret="$("$G8R_TOOLS"/host-url-secret.sh "$target")"
         # shellcheck disable=SC1090,SC1091
         source <(g8r host-cfg "$target")
-        host_dir="$G8R_HOME/tree/hosts-$host_domain/$target"
+        host_dir="$G8R_HOME/tree/$target"
         ipv4=$(jq -r ".g8r_hosts[\"${host_name}\"].ipv4[0]" "$host_dir/host.json")
         ipv6=$(jq -r ".g8r_hosts[\"${host_name}\"].ipv6[0]" "$host_dir/host.json")
         # shellcheck disable=SC2154
@@ -220,7 +225,7 @@ Host FQDN: $host_name.$host_domain
 IPv4: ${ipv4:-none}
 IPv6: ${ipv6:-none}
 Bootstrap URL:
-    $g8r_url_base/hosts/$target/000_bootstrap.sh
+    $g8r_url_base/hosts/$url_secret/000_bootstrap.sh
 
 tac
         ;;
@@ -249,26 +254,23 @@ tac
         [ "${1:-}" = "" ] && cat "$G8R_HOME/docs/help/rm-host.txt" && exit 1
         # shellcheck disable=SC2048 ## Happy for white-space to expand
         for H in $*; do
-            H=$(g8r host-secret "$H")
-            # shellcheck disable=SC2144 ## At most one domain has this host
-            [ "$H" != "" ] && [ ! -e tree/hosts-*/"$H"/host.json ] && echo -e "Host not found or ambiguous: $1" >&2
-            # shellcheck disable=SC2144 ## At most one domain has this host
-            if [ "$H" = "" ] || [ ! -e tree/hosts-*/"$H"/host.json ]; then
+            H=$(g8r host-dir "$H")
+            if [ "$H" = "" ]; then
                 cat "$G8R_HOME/docs/help/rm-host.txt" >&2
                 exit 1
             fi
             # shellcheck disable=SC1090,SC1091
             source <(g8r host-cfg "$H")
-            HOST_DIR=$(cd tree/hosts-*/"$H" && pwd)
+            HOST_DIR=$(cd tree/"$H" && pwd)
             HOST_FQDN="$host_name.$host_domain"
             echo -e "Press ENTER to remove $HOST_FQDN: (CTRL+C aborts)\\n - $HOST_DIR" >&2
             # shellcheck disable=SC2162 ## We do not care about the output
             read
-            rm -vrf tree/hosts-*/"$H" tree/status/*"$H"*
+            rm -vrf "tree/${H:?}" tree/status/host-"$HOST_FQDN".*
             json_edit.py tree/hosts-"$host_domain"/009_automation.json \
                 "g8r_hosts" remove "$host_name" \
                 "g8r_update_schedule" remove "$host_name"
-            json_edit.py tree/status/summary.json "status" remove "$H"
+            json_edit.py tree/status/summary.json "status" remove "$HOST_FQDN"
             json_edit.py tree/status/metrics.json "metrics" remove "$HOST_FQDN"
             echo "IMPORTANT: Run 'g8r make' (and 'g8r publish -a') to avoid stale data."
         done
@@ -283,13 +285,13 @@ tac
         # shellcheck disable=SC2015
         [ "${1:-}" = "-6" ] && G8R_SSH_IP=ipv6 && shift || true
 
-        H=$(g8r host-secret "${1:-}")
+        H=$(g8r host-dir "${1:-}")
         [ "$H" = "" ] && cat "$G8R_HOME/docs/help/ssh.txt" >&2 && exit 1
         shift
 
         # shellcheck disable=SC1090,SC1091
         source <(g8r host-cfg "$H")
-        target=$(jq -r ".g8r_hosts[\"$host_name\"].${G8R_SSH_IP}[0]" "$G8R_TREE"/hosts-*/"$H/host.json")
+        target=$(jq -r ".g8r_hosts[\"$host_name\"].${G8R_SSH_IP}[0]" "$G8R_TREE/$H/host.json")
         # shellcheck disable=SC2015
         [ "$target" = "null" ] && target="$host_name.$host_domain" && G8R_SSH_IP=none
         G8R_SSH_PORT=${G8R_SSH_PORT:-${g8r_sshd_port:-22}}
@@ -329,11 +331,11 @@ tac
         export G8R_PARALLEL
         [ "${1:-}" = "" ] && cat "$G8R_HOME/docs/help/update.txt" >&2 && exit 1
         # shellcheck disable=SC2046,SC2048,SC2086
-        [ "$1" = "-a" ] && exec g8r update $(g8r hosts -s)
+        [ "$1" = "-a" ] && exec g8r update $(g8r hosts -n)
         # shellcheck disable=SC2046,SC2048,SC2086
-        [ "$1" = "-d" ] && exec g8r update $(g8r hosts -s $*)
+        [ "$1" = "-d" ] && exec g8r update $(g8r hosts -n $*)
         # shellcheck disable=SC2046,SC2048,SC2086
-        [ "$1" = "-l" ] && exec g8r update $(g8r hosts -s $*)
+        [ "$1" = "-l" ] && exec g8r update $(g8r hosts -n $*)
         # shellcheck disable=SC2048
         for host in $*; do
             if [ "$G8R_PARALLEL" = "y" ]; then
@@ -364,16 +366,15 @@ tac
 
         ECODE=0
         # shellcheck disable=SC2046,SC2048,SC2086
-        [ "$1" = "-a" ] && exec g8r push "$script" $(g8r hosts -s)
+        [ "$1" = "-a" ] && exec g8r push "$script" $(g8r hosts -n)
         # shellcheck disable=SC2046,SC2048,SC2086
-        [ "$1" = "-d" ] && exec g8r push "$script" $(g8r hosts -s $*)
+        [ "$1" = "-d" ] && exec g8r push "$script" $(g8r hosts -n $*)
         # shellcheck disable=SC2046,SC2048,SC2086
-        [ "$1" = "-l" ] && exec g8r push "$script" $(g8r hosts -s $*)
+        [ "$1" = "-l" ] && exec g8r push "$script" $(g8r hosts -n $*)
         # shellcheck disable=SC2048
         for host in $*; do
-            host_dir=$(g8r host-dir "$host")
             # Only published scripts, so `g8r publish` stays the review step.
-            host_dir="$G8R_HOME/exposed/hosts/$(basename "$host_dir")"
+            host_dir="$G8R_HOME/exposed/hosts/$(g8r host-secret "$host")"
             if [ -e "$host_dir/$script" ]; then
                 tdir=/var/lib/g8r/scripts/
                 (
@@ -405,7 +406,7 @@ tac
 	if [ "$MODE" != "" ] && [ "$TARGET" != "" ] \
 		&& cd "$TARGET" 2>/dev/null \
 		|| cd "$G8R_TREE/hosts-$TARGET/" 2>/dev/null \
-	        || cd "$G8R_TREE/hosts-"*"/$TARGET/" 2>/dev/null; then
+	        || cd "$G8R_TREE/$(g8r host-dir "$TARGET" 2>/dev/null)/" 2>/dev/null; then
 	    if [ -e config-cache.jinja-json ] && [ ! -e host.json ]; then
 		if [ "$MODE" = "-e" ]; then
 		    RCPT="secrets-rcpts.txt"
@@ -433,9 +434,10 @@ tac
 	    elif [ -e host.json ]; then
 		if [ "$MODE" = "-g" ]; then
 		    HOST_AGE_ID="$(jq -r .age_id 009_automation.json)"
+		    HOST_NAME="$(jq -r '.g8r_hosts|keys[0]' host.json)"
 		    age -d -i ~/.ssh/id_ed25519 ../secrets.age \
                         |sed -e '1,/^#\+ *host=/{ /^#\+ *host=/!p }' \
-			     -e "/^#\+ *host=$TARGET\$/,/^#\+ *host=/{ /^#\+ *host=/!p }" \
+			     -e "/^#\+ *host=$HOST_NAME\$/,/^#\+ *host=/{ /^#\+ *host=/!p }" \
 			     -e 'd' \
 			|age -a -r "$HOST_AGE_ID"
 		else
@@ -564,7 +566,7 @@ tac
     add-host   Add a new host (run w/o args for help)
     etc-hosts  Update /etc/hosts on this machine using current inventory
     rm-host    Remove a host (run w/o args for help)
-    hosts      Lists configured hosts: [ipv4, ipv6, fqdn, host-secret]
+    hosts      Lists configured hosts: [ipv4, ipv6, fqdn, host-dir]
 
     deploy     Deploy a host on the VPS provider of your choice
     backups    Download the most recent backups from a host

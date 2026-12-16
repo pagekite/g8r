@@ -12,9 +12,13 @@ export PATH G8R_HOME
 #   hosts-publish.sh --diff [-a | -d <domain> | <host> ...]
 #
 # Hosts fetch from exposed/hosts, a symlink to a snapshot directory
-# exposed/hosts.<hex unix time>/<host-secret>/. Publishing builds a new
+# exposed/hosts.<hex unix time>/<url-secret>/. Publishing builds a new
 # snapshot from the files generated in build/ and swaps the symlink, so
 # hosts never see a half-written set.
+#
+# Builds only contain the placeholder @G8R_URL_SECRET@; it is replaced
+# with each host's URL secret (host-url-secret.sh) as files are copied,
+# so the secrets never appear in tree/, build/ or diffs.
 
 KEEP="${G8R_PUBLISH_KEEP:-5}"
 SNAP_GLOB="hosts.[0-9a-f][0-9a-f]*"
@@ -52,7 +56,7 @@ case "${1:-}" in
 esac
 case "${1:-}" in -h | --help) usage "$MODE" ;; esac
 
-# Host directories, relative to tree/ and build/: hosts-<domain>/<secret>
+# Host directories, relative to tree/ and build/: hosts-<domain>/host-<type>-<name>
 HOST_DIRS=""
 case "${1:-}" in
     "" | -a)
@@ -72,16 +76,34 @@ case "${1:-}" in
         ;;
 esac
 
+PLACEHOLDER="@G8R_URL_SECRET@"
+declare -A SECRET_OF HOSTDIR_OF
+URL_SECRETS=$(host-url-secret.sh -m)
+while read -r s hd; do
+    [ "$s" = "" ] && continue
+    SECRET_OF[$hd]="$s"
+    HOSTDIR_OF[$s]="$hd"
+done <<<"$URL_SECRETS"
+
+# Takes a host-dir; prints its name for messages, never the secret.
 host_label() {
-    local json
-    json=$(echo tree/hosts-*/"$1"/host.json)
+    local json="tree/${1:-none}/host.json"
     if [ -e "$json" ]; then
         local domain
-        domain=$(basename "$(dirname "$(dirname "$json")")")
+        domain=$(dirname "$1")
         echo "$(jq -r '.g8r_hosts|keys[0]' "$json").${domain#hosts-}"
     else
         echo "(removed host)"
     fi
+}
+
+secret_of() {
+    local s="${SECRET_OF[$1]:-}"
+    if [ "$s" = "" ]; then
+        echo "No URL secret for $(host_label "$1"); see host-url-secret.sh" >&2
+        return 1
+    fi
+    echo "$s"
 }
 
 # Generated files of one host: regular files only (sources are links),
@@ -100,11 +122,11 @@ if [ "$MODE" = "diff" ]; then
     mkdir -p build
     touch "$REVIEW_FILE"
     for hd in $HOST_DIRS; do
-        secret=$(basename "$hd")
-        name=$(host_label "$secret")
+        secret=$(secret_of "$hd") || { CHANGED=1; continue; }
+        name=$(host_label "$hd")
         fp=$(fingerprint "$hd")
-        { grep -v "^$secret " "$REVIEW_FILE" || true; } >"$REVIEW_FILE.tmp"
-        echo "$secret $fp" >>"$REVIEW_FILE.tmp"
+        { grep -v "^$hd " "$REVIEW_FILE" || true; } >"$REVIEW_FILE.tmp"
+        echo "$hd $fp" >>"$REVIEW_FILE.tmp"
         mv -f "$REVIEW_FILE.tmp" "$REVIEW_FILE"
         if [ ! -d "exposed/hosts/$secret" ]; then
             echo "Not published yet: $name"
@@ -118,14 +140,16 @@ if [ "$MODE" = "diff" ]; then
             b="build/$hd/$fn"
             [ -e "$a" ] || a=/dev/null
             [ -e "$b" ] || b=/dev/null
-            cmp -s "$a" "$b" && continue
+            # Compared as built, so the diff shows no secrets.
+            sed -e "s|$secret|$PLACEHOLDER|g" "$a" | cmp -s - "$b" && continue
             CHANGED=1
             if [ "${1:-}" = "" ]; then
                 echo "Pending changes: $name"
                 break
             fi
-            diff -u --label "published/$name/$fn" --label "build/$name/$fn" \
-                "$a" "$b" || true
+            sed -e "s|$secret|$PLACEHOLDER|g" "$a" \
+                | diff -u --label "published/$name/$fn" --label "build/$name/$fn" \
+                    - "$b" || true
         done
     done
     # Keeps automations from rebuilding what is being reviewed.
@@ -166,9 +190,8 @@ fi
 if [ "$MODE" = "publish" ] && [ "$REVIEWED" = "y" ] && [ "$DRY_RUN" = "n" ]; then
     STALE=""
     for hd in $HOST_DIRS; do
-        secret=$(basename "$hd")
-        if ! grep -q -x "$secret $(fingerprint "$hd")" "$REVIEW_FILE" 2>/dev/null; then
-            STALE="$STALE $(host_label "$secret")"
+        if ! grep -q -x "$hd $(fingerprint "$hd")" "$REVIEW_FILE" 2>/dev/null; then
+            STALE="$STALE $(host_label "$hd")"
         fi
     done
     if [ "$STALE" != "" ]; then
@@ -212,11 +235,14 @@ else
         cp -al "exposed/$LIVE/." "exposed/$NEW/"
     fi
     for hd in $HOST_DIRS; do
-        secret=$(basename "$hd")
+        if ! secret=$(secret_of "$hd"); then
+            echo "Not publishing: $(host_label "$hd")" >&2
+            continue
+        fi
         rm -rf "exposed/${NEW:?}/$secret"
         if [ ! -e "build/$hd/index.html" ]; then
             # Keep what hosts have rather than publish a broken build.
-            echo "Not built, keeping as is: $(host_label "$secret")" >&2
+            echo "Not built, keeping as is: $(host_label "$hd")" >&2
             if [ "$LIVE" != "" ] && [ -d "exposed/$LIVE/$secret" ]; then
                 cp -al "exposed/$LIVE/$secret" "exposed/$NEW/$secret"
             fi
@@ -226,12 +252,14 @@ else
         for src in $(built_files "$hd"); do
             fn=$(basename "$src")
             old="exposed/$LIVE/$secret/$fn"
+            new="exposed/$NEW/$secret/$fn"
+            sed -e "s|$PLACEHOLDER|$secret|g" "$src" >"$new"
+            chmod --reference="$src" "$new"
             # Unchanged files are reused, keeping their time, so hosts do
             # not download them again after a rebuild.
-            if [ "$LIVE" != "" ] && cmp -s "$src" "$old"; then
-                ln "$old" "exposed/$NEW/$secret/$fn"
-            else
-                cp -a "$src" "exposed/$NEW/$secret/$fn"
+            if [ "$LIVE" != "" ] && cmp -s "$new" "$old"; then
+                rm -f "$new"
+                ln "$old" "$new"
             fi
         done
     done
@@ -263,7 +291,7 @@ if [ "$CHANGED" = "" ]; then
     exit 0
 fi
 for secret in $CHANGED; do
-    echo "Changed: $(host_label "$secret")" >&2
+    echo "Changed: $(host_label "${HOSTDIR_OF[$secret]:-}")" >&2
 done
 if [ "$DRY_RUN" = "y" ]; then
     echo "Dry run, nothing published." >&2
@@ -289,11 +317,18 @@ done_reviewing
     done
 
 # Canaries trigger HOST_UPDATE; run_once keeps it to one per change.
-# When run by hand, nothing acts on these lines.
+# When run by hand, nothing acts on these lines. They name hosts, not
+# secrets, as they end up in logs.
+CANARIES=$(for c in tree/canaries/*; do
+    [ -L "$c" ] && readlink -f "$c"
+done)
 for secret in $CHANGED; do
+    hd="${HOSTDIR_OF[$secret]:-}"
     idx="exposed/$NEW/$secret/index.html"
-    if [ -e "tree/canaries/$secret" ] && [ -e "$idx" ]; then
-        run_once_id="up/$secret/$(md5sum "$idx" | cut -f1 -d\ )"
-        echo "AUTOMATION: HOST_UPDATE {\"host\": \"$secret\", \"run_once\": \"$run_once_id\"}"
+    if [ "$hd" != "" ] && [ -e "$idx" ] \
+        && echo "$CANARIES" | grep -q -x -F "$(readlink -f "tree/$hd")"; then
+        host=$(host_label "$hd")
+        run_once_id="up/$host/$(md5sum "$idx" | cut -f1 -d\ )"
+        echo "AUTOMATION: HOST_UPDATE {\"host\": \"$host\", \"run_once\": \"$run_once_id\"}"
     fi
 done

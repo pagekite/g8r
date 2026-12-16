@@ -3,13 +3,13 @@
 cd "$(dirname "$0")" || exit 1
 G8R_HOME="$(cd ../.. && pwd)"
 # State goes to tree/; this script runs from build/.
-HOST_DIR="$(echo "$G8R_HOME"/tree/hosts-*/"${1:-none}")"
+HOST_DIR="$G8R_HOME/tree/${1:-none}"
 if [ "${1:-}" = "" ] || [ ! -d "$HOST_DIR" ]; then
     cat <<tac
-Usage: deploy.sh <host-secret>
+Usage: deploy.sh <host-dir>
 
 This will create a new linode, bootstrapped as the host defined by
-<host-secret>.
+<host-dir> (hosts-<domain>/host-<type>-<name>, see \`g8r host-dir\`).
 
 You must have the \`linode-cli\` tool on your PATH for this to work,
 and be authenticated with permission to create new linodes.
@@ -19,7 +19,8 @@ fi
 
 G8R_TOOLS="$G8R_HOME/tools"
 
-HOST_SECRET="$1"
+HOST_ID="$1"
+HOST_SECRET="$("$G8R_TOOLS"/host-url-secret.sh "$HOST_ID")" || exit 5
 ROOT_PASSWD="$(pwgen 24 1)"
 STACKSCRIPT="$(jq .id "$G8R_HOME"/tree/linode/bootstrap-script.json)"
 
@@ -36,9 +37,8 @@ if [ "$STACKSCRIPT" = "" ]; then
     exit 4
 fi
 
-# shellcheck disable=SC2001
 linode-cli linodes create --json \
-    --label="$(echo "$HOST_SECRET" | sed -e 's/-[^-]*$//')" \
+    --label="$(basename "$HOST_ID" | sed -e 's/^host-//').$(dirname "$HOST_ID" | sed -e 's/^hosts-//')" \
     --booted=true \
     --root_pass="$ROOT_PASSWD" \
     --stackscript_id="$STACKSCRIPT" \
@@ -58,7 +58,7 @@ fi
 
 mv -f linode-new.json linode.json
 # shellcheck disable=SC1090,SC1091
-source <(g8r host-cfg "$HOST_SECRET")
+source <(g8r host-cfg "$HOST_ID")
 
 "${G8R_TOOLS}"/json_edit.py \
     host.json \

@@ -10,7 +10,7 @@ for sourcing:
 
 With --json, the same data is printed as a JSON object instead.
 
-<host> may be a short hostname, a FQDN, or the host's secret.
+<host> may be a short hostname, a FQDN, or the host's URL secret.
 
 The config is rendered fresh on every call (via the
 config-cache.jinja-{sh,json} recipes), so it always reflects the

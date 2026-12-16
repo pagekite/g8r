@@ -7,19 +7,20 @@ PATH="$(pwd):$(pwd)/tools:$PATH"
 export PATH G8R_HOME
 
 EVENT="$1"
-HOST=${2//./-}
-if [ "$HOST" = "" ]; then
-    echo "Usage: $0 <event> <host> [<ip> [<log-time>]]" >&2
+if [ "${2:-}" = "" ]; then
+    echo "Usage: $0 <event> <url-secret> [<ip> [<log-time>]]" >&2
     exit 1
 fi
-if ! cd tree/hosts-*/"$HOST" 2>/dev/null; then
-    echo "Unknown host: $HOST" >&2
+# Only the URL secret identifies a host: anyone can send a host name.
+if ! HD=$(host-url-secret.sh -r "$2"); then
+    echo "Unknown host secret in event: $EVENT" >&2
     exit 2
 fi
-HOST_DIR="$(pwd)"
+HOST_DIR="$G8R_HOME/tree/$HD"
 # shellcheck disable=SC1090,SC1091
-source <(g8r host-cfg "$HOST")
-cd "$G8R_HOME"
+source <(g8r host-cfg "$HD")
+# shellcheck disable=SC2154
+HOST="$host_name.$host_domain"
 
 R_IP="$(echo "$3" | sed -e 's/^::ffff://; s/[^a-fA-F0-9:\.]//g')"
 L_TS="$(echo "$4" | sed -e 's/:/ /; s,/, ,g')"

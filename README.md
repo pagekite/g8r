@@ -125,8 +125,11 @@ this form is preferred:
     IPv4=10.2.3.4 IPv6=2001:DB8::1 ./g8r add-host www web
 
 This creates the host definition,
-and assigns it a secret which is used to bootstrap and download updates.
-The tool will print out the host directory and secret.
+and assigns it a URL secret which is used to bootstrap and download updates.
+The secret is stored age-encrypted in the host directory
+(`url-secret.age`, encrypted to the domain's `secrets-rcpts.txt`),
+so the host directory names in `tree/` reveal nothing.
+The tool will print out the host directory.
 Run `./g8r make` to render and publish the host's scripts,
 and `./g8r host-info www` to see the bootstrapping URL.
 
@@ -182,18 +185,6 @@ Each publish is a new snapshot under `exposed/`.
 The last 5 are kept,
 and `./g8r publish --rollback <snapshot>` makes an older one live again.
 See `./g8r help publish`.
-
-**Upgrading:**
-older versions built scripts inside `tree/`
-and served them through symlinks in `exposed/hosts/`.
-The first `./g8r make` after upgrading builds in `build/`,
-moves the old `exposed/hosts/` to `exposed/hosts.pre-publish/`
-and replaces it with the snapshot symlink.
-Rendered files left in `tree/`
-(`*.sh`, `*.html`, `config-cache.*`, rendered `*.json`)
-are no longer used and can be deleted;
-`git status --ignored tree` lists them, but keep `tree/status/`.
-Delete `tree/Makefile` too, if you still have it.
 
 
 ### Adding another entire domain

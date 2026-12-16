@@ -16,7 +16,7 @@ The project contains two kinds of code that are easy to confuse:
   They describe how to configure a managed host,
   similar to a Ansible role or playbook.
   `g8r make` renders each recipe once per host
-  into `build/hosts-<domain>/<host-secret>/NNN_name.sh`,
+  into `build/hosts-<domain>/host-<type>-<name>/NNN_name.sh`,
   and that rendered output runs **on the managed host**.
   You edit the recipe, never the rendered output.
   Users are expected to change and add recipes.
@@ -42,10 +42,10 @@ and "tool" means the second.
      |  g8r make: build-sync.sh mirrors tree/ as symlinks,
      |            make + tools/jinjatool.py run in build/
      v
-   build/hosts-<domain>/<host-secret>/*.sh  (rendered recipes)
+   build/hosts-<domain>/host-<type>-<name>/*.sh  (rendered recipes)
      |  g8r diff (review), g8r publish
      v
-   exposed/hosts -> hosts.<hex-time>/<host-secret>/*.sh  (snapshot)
+   exposed/hosts -> hosts.<hex-time>/<url-secret>/*.sh  (snapshot)
      v
    static HTTPS web server  <-----------------------------+
      |                                                   |
@@ -118,12 +118,17 @@ are also available for when a person wants to act right away.
   symlinks into `recipes/` plus default config.
   `add-host` copies one of these.
 
-`tree/hosts-<domain>/<type>-<name>-<random>/`
+`tree/hosts-<domain>/host-<type>-<name>/`
 : One directory per host.
-  Its name is the host's secret.
+  The `host-` prefix only makes `tree/` easier to read:
+  URL secrets, canary links and VPS labels leave it out.
+  `url-secret.age` holds its URL secret, age-encrypted
+  to the domain's `secrets-rcpts.txt`
+  (`tools/host-url-secret.sh`, cached decrypted in `build/.url-secrets`).
 
 `tree/canaries/`
-: Symlinks to hosts that get updates first.
+: Symlinks to hosts that get updates first,
+  named `<type>-<name>.<domain>`.
   `g8r publish` emits `HOST_UPDATE` when their output changes.
 
 `tree/<provider>/`
@@ -135,7 +140,8 @@ are also available for when a person wants to act right away.
   Only `hosts/`, `files/`, `events/` and `ui/` are reachable.
   `hosts` is a symlink to the live snapshot `hosts.<hex-time>/`,
   written by `g8r publish` (`tools/hosts-publish.sh`)
-  from the generated files in `build/hosts-*/<secret>/`.
+  from the generated files in `build/hosts-*/host-<type>-<name>/`,
+  into `<url-secret>/`.
   Older snapshots are kept for `g8r publish --rollback`.
   `ui` links to `build/ui`.
 
@@ -178,11 +184,19 @@ are also available for when a person wants to act right away.
    and none is in force,
    and a manual `g8r publish` releases it.
 2. **Secret URLs are the access control.**
-   A host's directory name includes 12 random characters.
-   That name is what lets a host fetch its rendered recipes,
-   so it must never be listed,
-   logged publicly or committed to a public forge.
-   `init.sh` recommends a private git branch per deployment.
+   Each host has a URL secret ending in 12 random characters.
+   It names the host's directory on the web server
+   and identifies the host's events,
+   so it must never be listed or logged publicly.
+   It only exists in clear outside `tree/` and `build/` sources:
+   it is age-encrypted in `url-secret.age`,
+   recipes see the placeholder `@G8R_URL_SECRET@` (`host_g8r_secret`),
+   and `g8r publish` substitutes it while copying to `exposed/`.
+   So builds and `g8r diff` contain no URL secrets,
+   and state in `tree/status/`, `private/backups/`
+   and the manifests is keyed by FQDN.
+   `tree/` still holds other private settings,
+   so `init.sh` recommends a private git branch per deployment.
 3. **Static-site-generator build.**
    Everything is Jinja2 rendered by `jinjatool.py` and driven by `make`.
    jinjatool records which files each template opens and writes `.depend`,
@@ -238,7 +252,9 @@ are also available for when a person wants to act right away.
    plus only that section,
    so each fragment can run on its own.
 8. **Events through the access log.**
-   Hosts report in by requesting `…/events/?<event>=<secret>`.
+   Hosts report in by requesting `…/events/?<event>=<url-secret>`.
+   `event-handle.sh` only accepts a known URL secret,
+   never a host name, so events cannot be forged.
    `automation_runner.py` tails the web log,
    turns matching lines into events,
    and runs automations in the fixed order given in `automations.json`,

@@ -11,7 +11,7 @@ increased load on the g8r server and muddled output. The default is
 sequential pushs.
 
 Each <host> may be a short hostname (`www`), a fully-qualified name
-(`www.example.org`), or the host's secret. See `g8r help ssh` for 
+(`www.example.org`), or the host's URL secret. See `g8r help ssh` for 
 more details on host names.
 
 Use `-6` to connect to a host's IPv6 address instead of IPv4.

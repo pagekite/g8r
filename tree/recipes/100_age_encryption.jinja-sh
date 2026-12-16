@@ -28,7 +28,7 @@ fi
 # Emit encrypted secrets (sha1={{ cat('../secrets.age')|hash('sha1') }})
 #
 cat <<tac >"$G8R_SECRETS"
-{{ bash("g8r secrets -g " + host_g8r_secret) }}
+{{ bash("g8r secrets -g " + host_name + "." + host_domain) }}
 tac
 
 exit 0

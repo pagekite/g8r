@@ -29,16 +29,15 @@ source tree/000_base.vars
 if [ "$1" = "-a" ]; then
     shift
     HOSTS="$*"
-    for hd in $(find tree -type f -name 102_metrics.sh | cut -d/ -f1-3); do
-        SECRET="$(echo "$hd" | cut -d/ -f3)"
-        # shellcheck disable=SC2086,SC2102
-        SEEN="$(jq .status[\"$SECRET\"].seen.when tree/status/summary.json)"
+    for hd in $(g8r hosts -d); do
+        [ -e "build/$hd/102_metrics.sh" ] || continue
+        # shellcheck disable=SC1090,SC1091,SC2154
+        H="$(
+            source <(g8r host-cfg "$hd")
+            echo "$host_name.$host_domain"
+        )"
+        SEEN="$(jq --arg h "$H" '.status[$h].seen.when' tree/status/summary.json)"
         if [ "$SEEN" != null ]; then
-            # shellcheck disable=SC1090,SC1091,SC2154
-            H="$(
-                source <(g8r host-cfg "$SECRET")
-                echo "$host_name.$host_domain"
-            )"
             if [ "$HOSTS" = "" ]; then
                 HOSTS="$H"
             else

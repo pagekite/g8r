@@ -26,12 +26,12 @@ you can provision a server by running: `g8r deploy <host>`
 
 This will create a new Linode VPS
 (using your default settings for VPS type and location)
-which will bootstrap itself to become whatever `type-host-secret` is.
+which will bootstrap itself to become that host.
 
 If successful,
 the files
-`.../type-host-secret/linode.json` and
-`.../type-host-secret/host.json`
+`tree/hosts-<domain>/host-<type>-<name>/linode.json` and
+`tree/hosts-<domain>/host-<type>-<name>/host.json`
 will be created.
 The file `.../host.json`
 contains IP address information which will be picked up by the default

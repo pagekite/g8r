@@ -6,7 +6,7 @@ cd "$G8R_HOME"
 PATH="$(pwd):$(pwd)/tools:$PATH"
 export PATH G8R_HOME
 
-target=$(g8r host-secret "${1:-}")
+target=$(g8r host-dir "${1:-}")
 if [ "$target" = "" ]; then
     cat "docs/help/deploy.txt" >&2
     exit 1

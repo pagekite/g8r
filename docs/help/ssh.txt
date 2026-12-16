@@ -6,7 +6,7 @@ SSH or SCP as root into a managed host, using the SSH port configured for
 that host (g8r_sshd_port, default 22).
 
 <host> may be a short hostname (`www`), a fully-qualified name
-(`www.example.org`), or the host's secret. If a short name is ambiguous
+(`www.example.org`), or the host's URL secret. If a short name is ambiguous
 across domains, use the FQDN.
 
 The target address comes from the first IPv4 (or IPv6 if `-6` is specified)

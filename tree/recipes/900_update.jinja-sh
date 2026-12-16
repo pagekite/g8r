@@ -49,7 +49,7 @@ done
 
 
 #############################################################################
-{%- set cron_hash = host_g8r_secret|hash|truncate(4, end='') %}
+{%- set cron_hash = (host_name + '.' + host_domain)|hash|truncate(4, end='') %}
 {%- set cron_hour = (cron_hash|int(base=16)) % 49 + 10 %}
 # Create (or remove) g8r hourly cron job (0x{{ cron_hash }} => hh:{{ cron_hour }})
 #

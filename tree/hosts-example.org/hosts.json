@@ -1,7 +1,6 @@
 {
   "g8r_hosts": {
     "myhost": {
-      "secret": "web-myhost-secret",
       "type": "web",
       "ipv4": [
         "10.1.2.3"

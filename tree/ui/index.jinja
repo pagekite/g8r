@@ -13,7 +13,6 @@
             'Backup Ready',
             'Host %(hostfqdn)s generated new backups.']}
 -%}
-{%- set host_fqdn_map = {} %}
 
 {%- block title %}{{ page.title }}{% endblock %}
 {%- block content %}
@@ -77,9 +76,8 @@
       {%- set hostjson = domcfg.g8r_hosts[hostname] %}
       {%- set hostsched = domcfg.get('g8r_update_schedule', {}).get(hostname) %}
       {%- set hosthealth = metrics.get('metrics', {}).get(hostfqdn, {})|health %}
-      {%- set hoststat = status.get('status', {}).get(hostjson.secret, {}) %}
-      {%- set hostbkup = backups.get('g8r_backups', {}).get(hostjson.secret, {}).get('TOTALS', {}) %}
-      {%- set a = host_fqdn_map.__setitem__(hostjson.secret, hostfqdn) %}
+      {%- set hoststat = status.get('status', {}).get(hostfqdn, {}) %}
+      {%- set hostbkup = backups.get('g8r_backups', {}).get(hostfqdn, {}).get('TOTALS', {}) %}
       <tr class='host'>
         <td class='host-healthy {% if not hosthealth.healthy %}un{% endif %}healthy'>
           <input type="checkbox" id="host-toggle-{{ domidx }}-{{ loop.index }}" class="toggle-input">
@@ -136,7 +134,7 @@
     </table>
 
     {%- set recent_events = [] %}
-    {%- for ts, hostsecret, ev in events.log %}
+    {%- for ts, hostfqdn, ev in events.log %}
       {%- if ts > now - 3600 and ev in event_explanations %}
         {%- set a = recent_events.append(ev) %}
       {%- endif %}
@@ -149,14 +147,14 @@
         </h2>
       </label>
       <div class="events">
-    {%- for ts, hostsecret, ev in events.log|reverse %}
+    {%- for ts, hostfqdn, ev in events.log|reverse %}
       {%- set title, message = event_explanations.get(ev, [0, 0]) %}
       {%- if title and message %}
       {%- set e = {
          'ts': ts,
          'when': ts|date('%H:%M, %Y-%m-%d'),
          'event': ev,
-         'hostfqdn': host_fqdn_map.get(hostsecret, 'unknown'),
+         'hostfqdn': hostfqdn,
       } %}
         {%- if e.hostfqdn != 'unknown' %}
          <div class="event">

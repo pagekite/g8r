@@ -19,18 +19,14 @@ fi
 HOST_NAME="$1"
 HOST_TYPE="$2"
 HOST_DOMAIN="${3:-$g8r_governating_domain}"
-HOST_RANDCRAP=$(python3 -c \
-    'import os,base64;print(str(base64.urlsafe_b64encode(os.urandom(16)),"utf-8")[:12])')
-HOST_SECRET="${HOST_TYPE}-${HOST_NAME}-${HOST_RANDCRAP}"
-
-HOST_DIR="hosts-${HOST_DOMAIN}/$HOST_SECRET"
-# shellcheck disable=SC2010
-EXISTING=$(
-    cd hosts-"$HOST_DOMAIN"
-    ls -1 | grep "${HOST_TYPE}-${HOST_NAME}-" || true
-)
-if [ "$EXISTING" != "" ]; then
-    echo "Already exists: $EXISTING" >&2
+if [ "$HOST_DOMAIN" = "" ] || [ ! -d "hosts-$HOST_DOMAIN" ]; then
+    echo "Unknown domain: '$HOST_DOMAIN' (see: g8r add-domain, g8r init)" >&2
+    exit 1
+fi
+HOST_DIR="hosts-${HOST_DOMAIN}/host-${HOST_TYPE}-${HOST_NAME}"
+REL_HOST_DIR="$HOST_DIR"
+if [ -e "$HOST_DIR" ]; then
+    echo "Already exists: $HOST_DIR" >&2
     [ "$FORCE_ADD" = "" ] && exit 2
 fi
 set -e
@@ -49,14 +45,13 @@ host_index='${HOST_INDEX}'
 host_updates='${HOST_UPDATES:-default}'
 host_update_schedule='${HOST_UPDATE_SCHEDULE:-weekly}'
 host_backups='${BACKUPS:-tgz:auto}'
-host_g8r_secret='${HOST_SECRET}'
+host_g8r_secret='@G8R_URL_SECRET@'
 tac
 
 [ -e "009_automation.json" ] || echo '{}' >009_automation.json
 
 json_edit.py \
     host.json \
-    "g8r_hosts/${HOST_NAME}/secret" = "${HOST_SECRET}" \
     "g8r_hosts/${HOST_NAME}/type" = "${HOST_TYPE}" \
     "g8r_hosts/${HOST_NAME}" remove "ipv4" \
     "g8r_hosts/${HOST_NAME}" remove "ipv6" >/dev/null
@@ -74,14 +69,17 @@ if [ "$IPv6" != "" ]; then
         "g8r_hosts/${HOST_NAME}/ipv6" append "$IPv6" >/dev/null
 fi
 
+[ -e url-secret.age ] || host-url-secret.sh -n "$REL_HOST_DIR"
+
 cat <<tac
 ADDED_HOST_DIR='$HOST_DIR'
-ADDED_HOST_SECRET='$HOST_SECRET'
 ADDED_HOST_TYPE='$HOST_TYPE'
 ADDED_HOST_NAME='$HOST_NAME'
 tac
 if [ ! "$ADD_CANARY" = "" ]; then
+    # Named <type>-<name>.<domain>: unique across domains.
+    CANARY="${HOST_TYPE}-${HOST_NAME}.${HOST_DOMAIN}"
     cd "$G8R_TREE/canaries"
-    [ -e "$HOST_DIR" ] || ln -s "$HOST_DIR" .
-    echo "ADDED_CANARY='$HOST_SECRET'"
+    [ -e "$CANARY" ] || ln -s "../$REL_HOST_DIR" "$CANARY"
+    echo "ADDED_CANARY='$CANARY'"
 fi

@@ -13,9 +13,10 @@ builds that have not changed since.
 If anything would change and no hold is in force, `g8r diff` holds
 automated builds for 30 minutes while you review (see `g8r help hold`).
 
-File names in the diff use host names instead of host secrets,
-but the scripts themselves contain secrets,
-so do not share the output.
+The diff compares builds, where each host's URL secret is the
+placeholder `@G8R_URL_SECRET@`, so it shows no URL secrets.
+Rendered scripts may still contain other private settings,
+so do not share the output carelessly.
 
 Examples:
 
