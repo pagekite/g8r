@@ -32,7 +32,7 @@ cat <<tac >/etc/cron.d/g8r-healthchk
 #
 */3 * * * * root /bin/g8r healthchk -a >/dev/null 2>/dev/null
 tac
-if [ "$CMD5" != "md5sum </etc/cron.d/g8r-healthchk" ]; then
+if [ "$CMD5" != "$(md5sum </etc/cron.d/g8r-healthchk)" ]; then
     systemctl restart cron || service cron restart || true
 fi
 

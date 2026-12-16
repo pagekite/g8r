@@ -18,7 +18,7 @@ mkdir -p /var/lib/g8r/scripts/versions /var/lib/g8r/logs
 
 cd /var/lib/g8r/scripts || exit 1
 wget \
-    -r -N -nd -4 \
+    -r -N -nd \
     -e robots=off \
     -U '{{ host_name }}/g8r' \
     {{ g8r_url_base }}/hosts/{{ host_g8r_secret }}/
