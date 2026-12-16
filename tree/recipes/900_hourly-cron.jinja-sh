@@ -71,9 +71,12 @@ if [ "$HOUR" = "h05" ]; then
 
     # shellcheck disable=SC2086,SC2116 ## Deliberatey globbing $TGZ_BACKUPS!
     if [ "$(echo $TGZ_BACKUPS)" != "" ]; then
+        # Exit code 1 means files changed while being read; the archive
+        # is still usable, so only discard it on fatal errors.
         # shellcheck disable=SC2086 ## Deliberatey globbing $TGZ_BACKUPS!
         tar cvfz "$G8R_BACKUPS/backups-${NOW}".tgz $TGZ_BACKUPS \
-          || rm -f "$G8R_BACKUPS/backups-${NOW}".tgz \
+          || [ $? -eq 1 ] \
+          || rm -f "$G8R_BACKUPS/backups-${NOW}".tgz
 
         if [ -e "$G8R_BACKUPS/backups-${NOW}.tgz" ]; then
             curl -s "$G8R_PING_URL?backup_ready={{ host_g8r_secret }}" || true

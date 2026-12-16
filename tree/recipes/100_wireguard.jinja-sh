@@ -102,6 +102,9 @@ tac
 )
 rm -f "$WG_CONF.new"
 
+# Enabled every run, as the interface may have been brought up by hand.
+systemctl enable "wg-quick@$WG_IF"
+
 if cmp -s "$WG_CONF.tmp" "$WG_CONF" && ip link show "$WG_IF" >/dev/null 2>&1; then
     rm -f "$WG_CONF.tmp"
     exit 0
@@ -114,7 +117,6 @@ if ip link show "$WG_IF" >/dev/null 2>&1 \
         && [ "$OLD_ADDR" = "$(grep ^Address "$WG_CONF")" ]; then
     wg syncconf "$WG_IF" <(wg-quick strip "$WG_IF")
 else
-    systemctl enable "wg-quick@$WG_IF"
     systemctl restart "wg-quick@$WG_IF"
 fi
 {%- endif %}

@@ -49,7 +49,10 @@ This records it in the domain's `002_config.json`
 (`g8r_wireguard_peers`), and prints a config for the machine.
 Save that as the file it names under `/etc/wireguard/` (mode 600),
 put the private key (the contents of `wg-g8r.key`) in place of
-`YOUR-PRIVATE-KEY`, and bring it up with `wg-quick up <interface>`.
+`YOUR-PRIVATE-KEY`, and bring it up for good with
+`systemctl enable --now wg-quick@<interface>`.
+Without systemd (macOS, say), use `wg-quick up <interface>`
+or the WireGuard app, and redo it after each boot.
 
 Then let the hosts and the Governator know about the new peer:
 

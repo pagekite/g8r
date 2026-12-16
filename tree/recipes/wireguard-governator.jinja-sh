@@ -63,6 +63,9 @@ tac
 )
 rm -f "$WG_CONF.new"
 
+# Enabled every run, as the interface may have been brought up by hand.
+systemctl enable "wg-quick@$WG_IF"
+
 if cmp -s "$WG_CONF.tmp" "$WG_CONF" && ip link show "$WG_IF" >/dev/null 2>&1; then
     rm -f "$WG_CONF.tmp"
     echo "$WG_IF: up to date" >&2
@@ -72,7 +75,6 @@ mv -f "$WG_CONF.tmp" "$WG_CONF"
 if ip link show "$WG_IF" >/dev/null 2>&1; then
     wg syncconf "$WG_IF" <(wg-quick strip "$WG_IF")
 else
-    systemctl enable "wg-quick@$WG_IF"
     systemctl restart "wg-quick@$WG_IF"
 fi
 echo "$WG_IF: configured" >&2
