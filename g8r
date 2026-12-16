@@ -117,7 +117,7 @@ case "$COMMAND" in
             (cd "$G8R_HOME/build" \
                 && make "$target_dir"/.g8r-tmp-$$.$T >/dev/null \
                 && cat "$target_dir"/.g8r-tmp-$$.$T)
-            rm -f .g8r-tmp-*
+            rm -f .g8r-tmp-* ..g8r-tmp-*
             exit 0
         fi
         echo "Host config not found for '$target'" >&2

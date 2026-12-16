@@ -36,6 +36,7 @@ all:
 
 clean:
 	@$(TARGETS) |xargs -r rm -f
+	find . -name '.*.d' -type f -delete
 	rm -f .depend .depend.up
 
 loop: .depend
@@ -46,27 +47,27 @@ loop: .depend
          done
 
 %.txt: %.jinja-txt
-	LC_ALL=C JINJATOOL_ROOT=$(JINJATOOL_ROOT) JINJATOOL_VARS=$(JINJATOOL_VARS) $(JINJATOOL) $<:$@
+	LC_ALL=C JINJATOOL_ROOT=$(JINJATOOL_ROOT) JINJATOOL_VARS=$(JINJATOOL_VARS) $(JINJATOOL) --write-deps $<:$@
 
 %.rss: %.jinja-rss
-	LC_ALL=C JINJATOOL_ROOT=$(JINJATOOL_ROOT) JINJATOOL_VARS=$(JINJATOOL_VARS) $(JINJATOOL) $<:$@
+	LC_ALL=C JINJATOOL_ROOT=$(JINJATOOL_ROOT) JINJATOOL_VARS=$(JINJATOOL_VARS) $(JINJATOOL) --write-deps $<:$@
 
 %.json: %.jinja-json
-	LC_ALL=C JINJATOOL_ROOT=$(JINJATOOL_ROOT) JINJATOOL_VARS=$(JINJATOOL_VARS) $(JINJATOOL) $<:$@
+	LC_ALL=C JINJATOOL_ROOT=$(JINJATOOL_ROOT) JINJATOOL_VARS=$(JINJATOOL_VARS) $(JINJATOOL) --write-deps $<:$@
 
 %.js: %.jinja-js
-	LC_ALL=C JINJATOOL_ROOT=$(JINJATOOL_ROOT) JINJATOOL_VARS=$(JINJATOOL_VARS) $(JINJATOOL) $<:$@
+	LC_ALL=C JINJATOOL_ROOT=$(JINJATOOL_ROOT) JINJATOOL_VARS=$(JINJATOOL_VARS) $(JINJATOOL) --write-deps $<:$@
 
 %.sh: %.jinja-sh
-	LC_ALL=C JINJATOOL_ROOT=$(JINJATOOL_ROOT) JINJATOOL_VARS=$(JINJATOOL_VARS) $(JINJATOOL) $<:$@
+	LC_ALL=C JINJATOOL_ROOT=$(JINJATOOL_ROOT) JINJATOOL_VARS=$(JINJATOOL_VARS) $(JINJATOOL) --write-deps $<:$@
 	chmod +x $@
 
 %.html: %.jinja
-	LC_ALL=C JINJATOOL_ROOT=$(JINJATOOL_ROOT) JINJATOOL_VARS=$(JINJATOOL_VARS) $(JINJATOOL) $<:$@
+	LC_ALL=C JINJATOOL_ROOT=$(JINJATOOL_ROOT) JINJATOOL_VARS=$(JINJATOOL_VARS) $(JINJATOOL) --write-deps $<:$@
 
 %.html: %.md
 	LC_ALL=C JINJATOOL_ROOT=$(JINJATOOL_ROOT) JINJATOOL_VARS=$(JINJATOOL_VARS) \
-            $(JINJATOOL) dir="`pwd`" MP_RFC822_FILE="$<" $(MP_RFC822):$@
+            $(JINJATOOL) --write-deps dir="`pwd`" MP_RFC822_FILE="$<" $(MP_RFC822):$@
 
 %.jinja: %.jinja.py
 	(cd $(<D); ./$(<F)) > $@
@@ -97,3 +98,6 @@ loop: .depend
         ) >.depend
 
 include .depend
+# Dependencies written by each render (see --write-deps in jinjatool.py).
+# These follow template edits; .depend orders the very first build.
+-include $(shell find . -name '.*.d' -type f)

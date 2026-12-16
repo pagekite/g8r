@@ -190,9 +190,13 @@ are also available for when a person wants to act right away.
    To avoid that, `build-sync.sh` creates empty (`{}`) state files
    that automations fill in later
    (`tree/status/*.json`, `tree/manifest-backups.json`).
-   `.depend` is recomputed when sources are added or removed
-   (`build-sync.sh` touches `.depend.up`) or recipes and skeletons change,
-   not when a template is edited to read a new file.
+   `.depend` is computed up front, before anything is built,
+   so the first build runs in the right order;
+   it is recomputed when sources are added or removed
+   (`build-sync.sh` touches `.depend.up`).
+   Each render also writes its own dependencies to `.<output>.d`
+   (`--write-deps`, like `gcc -MD`), which make includes too,
+   so editing a template to read a new file takes effect on the next build.
    Template extensions map to outputs:
    `.jinja-sh`→`.sh`,
    `.jinja-json`→`.json`,

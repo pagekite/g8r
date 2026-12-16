@@ -24,6 +24,9 @@ Usage examples:
     # Calculate Makefile-style dependencies for some templates
     jinjatool.py --deps thing.jinja otherthing.jinja
 
+    # Render, and also write the output's dependencies to .output.html.d
+    jinjatool.py --write-deps input.jinja:output.html
+
 The variables provided to the Jinja rendering engine are the Unix
 environment variables, optionally updated/augmented the contents of
 variable definition files found in the filesystem (per JINJATOOL_VARS)
@@ -454,6 +457,7 @@ def Main():
         'now': int(time.time())})
     variables = base_variables
     depcheck = False
+    write_deps = False
     basedir = os.path.abspath('.')
 
     def load_vars_from_file(vfdir):
@@ -486,6 +490,8 @@ def Main():
                 depcheck = True
             elif arg == 'nodeps':
                 depcheck = False
+            elif arg == 'write-deps':
+                write_deps = True
             elif arg.startswith('vars='):
                 variables = base_variables
                 load_vars_from_file(os.path.abspath(arg[5:]))
@@ -523,20 +529,20 @@ def Main():
                 else:
                     raise
 
+            # Paths are not resolved through symlinks, so they match
+            # make's targets (which may be links to the real files).
+            deps = sorted(set(os.path.relpath(o) for o in OPENED_FILES))
+            target = (os.path.relpath(os.path.abspath(ofile))
+                      if ofile else inrelpath)
+            if target in deps:
+                deps.remove(target)
+            # Like `gcc -MP`: an empty rule lets make build a missing
+            # input if it has a rule for it, and otherwise carry on.
+            deplines = ['%s: %s' % (target, ' '.join(deps))] + [
+                '%s:' % d for d in deps if not os.path.exists(d)]
+
             if depcheck:
-                # Paths are not resolved through symlinks, so they match
-                # make's targets (which may be links to the real files).
-                deps = sorted(set(os.path.relpath(o) for o in OPENED_FILES))
-                target = (os.path.relpath(os.path.abspath(ofile))
-                          if ofile else inrelpath)
-                if target in deps:
-                    deps.remove(target)
-                print('%s: %s' % (target, ' '.join(deps)))
-                # Like `gcc -MP`: an empty rule lets make build a missing
-                # input if it has a rule for it, and otherwise carry on.
-                for d in deps:
-                    if not os.path.exists(d):
-                        print('%s:' % d)
+                print('\n'.join(deplines))
 
                 # Clear caches so each dependency list is correct
                 jinja_env = MakeJinjaEnvironment(jinjatool_root)
@@ -544,6 +550,13 @@ def Main():
             else:
                 if ofile:
                     open(ofile, 'wb').write(data)
+                    if write_deps:
+                        # Like `gcc -MD`: dependencies as of this render,
+                        # so editing a template updates them.
+                        dfile = os.path.join(os.path.dirname(ofile),
+                            '.%s.d' % os.path.basename(ofile))
+                        with REAL_OPEN(dfile, 'w') as fd:
+                            fd.write('\n'.join(deplines) + '\n')
                 else:
                     sys.stdout.buffer.write(data)
                     if b'<html' in data[:80]:
