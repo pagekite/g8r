@@ -44,6 +44,20 @@ case "$EVENT" in
         CHANGED=$(json_edit.py "$HOST_DIR"/009_automation.json \
             "age_id" = "$AGE_ID" )
 	;;
+    wg-key)
+        # Sent URL-safe; "none" means the host left the mesh.
+        WG_KEY="$(echo "$5" | tr -- '-_' '+/')"
+        if [ "$5" = "none" ]; then
+            CHANGED=$(json_edit.py "$HOST_DIR"/host.json \
+                "g8r_hosts/${host_name}" remove "wg_key")
+        elif echo "$WG_KEY" | grep -q -x '[A-Za-z0-9+/]\{43\}='; then
+            CHANGED=$(json_edit.py "$HOST_DIR"/host.json \
+                "g8r_hosts/${host_name}/wg_key" = "$WG_KEY")
+        else
+            echo "Bad WireGuard key from $HOST" >&2
+            exit 3
+        fi
+        ;;
     drain)
         CHANGED=$(json_edit.py tree/status/host-"${HOST}".json \
             "status/${HOST}/drained/when" = "$NOW" \

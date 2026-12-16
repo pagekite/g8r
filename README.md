@@ -199,6 +199,32 @@ Add hosts to it by passing the domain as the third argument to `add-host`:
     ./g8r add-host www web example.net
 
 
+### WireGuard Mesh
+
+Hosts in a domain connect to each other over WireGuard
+(the `100_wireguard` recipe),
+unless `g8r_wireguard='n'` is set for the host or domain.
+Each domain is its own mesh, on an IPv6 ULA network derived from its name.
+`/etc/hosts` lists mesh addresses first,
+as `<host>.wg.<domain>`, `<host>.<domain>` and `<host>`,
+so most programs reach other hosts over the mesh.
+
+A new host's peers learn its key when they next update:
+
+    ./g8r update -d example.org
+
+To put the Governator itself in a domain's mesh
+(as `governator.wg.<domain>`):
+
+    ./g8r wireguard example.org
+
+Other machines, such as an admin's laptop, can join as extra peers:
+
+    ./g8r wireguard example.org peer laptop <public-key>
+
+See `./g8r help wireguard`.
+
+
 ## A Word About Security
 
 The security of the Governator rests on the same foundations

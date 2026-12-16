@@ -6,4 +6,7 @@
 {%- if host_ipfo and host_ipfo['ipv6'] %}
 {%-     set a = host_vars.__setitem__('host_ipv6', host_ipfo['ipv6'][0]) %}
 {%- endif %}
+{%- import '/jinja/net.macros-jinja' as net with context %}
+{%- set a = host_vars.__setitem__('host_internal_ip', net.internal_ip) %}
+{%- set a = host_vars.__setitem__('host_mgmt_ip', net.mgmt_ip) %}
 {{- host_vars|to_json }}

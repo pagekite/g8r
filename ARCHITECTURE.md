@@ -225,6 +225,8 @@ are also available for when a person wants to act right away.
    Each render also writes its own dependencies to `.<output>.d`
    (`--write-deps`, like `gcc -MD`), which make includes too,
    so editing a template to read a new file takes effect on the next build.
+   After renaming or removing a template, delete `build/` and rebuild:
+   its stale outputs and `.d` files are not cleaned up, and break `make`.
    Template extensions map to outputs:
    `.jinja-sh`→`.sh`,
    `.jinja-json`→`.json`,
@@ -285,9 +287,41 @@ are also available for when a person wants to act right away.
     which the host reported through an event.
     On the host,
     `g8r run` decrypts and sources it.
-11. **Minimal, stable dependencies.**
+11. **WireGuard mesh per domain.**
+    `100_wireguard` makes a key on the host and reports the public key
+    (`?host=<url-secret>&wg_key=...`, URL-safe base64)
+    into `host.json`, which reaches every host through `g8r_hosts`.
+    Addresses need no allocation:
+    `tree/jinja/wireguard.macros-jinja` derives a ULA /64
+    from the domain name and each host's address from its name;
+    the Governator is `::1`.
+    The private key is only added to `/etc/wireguard/wg-g8r.conf`
+    on the host, so it never appears in a recipe.
+    `101_etc-hosts` puts its block first in `/etc/hosts`,
+    with mesh addresses first in it.
+    Hosts learn of new peers when they next update (`g8r update`).
+    `g8r wireguard <domain>` (`tools/wireguard-governator.sh`)
+    gives the Governator a key in `private/wireguard/`,
+    records its public key and port in the domain's `009_automation.json`
+    and configures it from the domain-level `wireguard-governator.sh`.
+    Extra peers (`g8r wireguard <domain> peer`, `tools/wireguard-peer.sh`)
+    are listed in the domain's `002_config.json` as `g8r_wireguard_peers`;
+    hosts and the Governator accept them,
+    and `recipes/wireguard-peer.jinja-txt` renders their config on demand.
+    Recipes pick listening addresses with `tree/jinja/net.macros-jinja`
+    (imported `with context`):
+    `internal_ip` is the mesh address once the host is in the mesh,
+    `mgmt_ip` once the Governator has joined too, otherwise both are blank,
+    and `internal_listen(port)`/`mgmt_listen(port)` give `[ip]:port`
+    or `:port` (every address).
+    `after_mesh()` makes a service start after the mesh.
+    Metrics listen on `mgmt_ip`;
+    config-cache exposes `host_internal_ip` and `host_mgmt_ip`,
+    which `metrics-get.sh` and the UI's metrics links use.
+12. **Minimal, stable dependencies.**
     bash, make, curl/wget, rsync, flock, python3 (jinja2, markdown, yaml),
     age, jq.
+    WireGuard (`wireguard-tools`) only where the mesh is used.
     The goal is tooling that keeps working for years without upkeep.
 
 See `CLAUDE.md` for coding and style guidelines.

@@ -80,9 +80,12 @@ fi
             else
                 # shellcheck disable=SC1090
                 source <(g8r host-cfg "$h")
+                # Over the mesh when the metrics server only listens there.
                 # shellcheck disable=SC2154
+                ip="${host_ipv4:-}"
+                [ "${host_mgmt_ip:-}" != "" ] && ip="[$host_mgmt_ip]"
                 curl --max-time 10 -s \
-                    --resolve "$h:1987:$host_ipv4" \
+                    --resolve "$h:1987:$ip" \
                     "http://governator:${g8r_metrics_secret:-governator}@$h:1987/metrics" \
                     | tee "$RAW_CACHE".new
                 # shellcheck disable=SC2015

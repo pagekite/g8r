@@ -1,0 +1,25 @@
+{#- WireGuard mesh addressing, shared by 101_etc-hosts, 100_wireguard
+    and wireguard-governator.
+
+    Each domain gets an IPv6 ULA /64 derived from its name; each host
+    an interface ID derived from its short name, so addresses need no
+    allocation or storage. The Governator is always ::1.
+-#}
+{%- macro net(domain) -%}
+{%- set h = domain|hash('md5') -%}
+fd{{ h[0:2] }}:{{ h[2:6] }}:{{ h[6:10] }}:0
+{%- endmacro -%}
+
+{%- macro addr(domain, name) -%}
+{%- set h = name|hash('md5') -%}
+{{ net(domain) }}:{{ h[0:4] }}:{{ h[4:8] }}:{{ h[8:12] }}:{{ h[12:16] }}
+{%- endmacro -%}
+
+{%- macro governator(domain) -%}
+{{ net(domain) }}::1
+{%- endmacro -%}
+
+{%- macro endpoint(ips, port) -%}
+{%- set ip = (ips or [''])[0] -%}
+{%- if ':' in ip %}[{{ ip }}]{% else %}{{ ip }}{% endif %}:{{ port }}
+{%- endmacro -%}

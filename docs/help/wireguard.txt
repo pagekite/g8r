@@ -1,0 +1,72 @@
+Usage: g8r wireguard <domain>
+       g8r wireguard <domain> peer <name> [<public-key>]
+       g8r wireguard <domain> rm-peer <name>
+
+Put this Governator, or another machine, in the WireGuard mesh of <domain>.
+
+Managed hosts join their domain's mesh by themselves, through the
+`100_wireguard` recipe, unless `g8r_wireguard='n'` is set for the host
+or domain. Each domain is a separate mesh on an IPv6 ULA /64 derived
+from the domain name; each host's address is derived from its name,
+and the Governator is always `<net>::1`. `/etc/hosts` maps
+`<host>.wg.<domain>`, `<host>.<domain>` and `<host>` to mesh addresses
+first, on hosts in the mesh. The Governator is `governator.wg.<domain>`.
+
+This command:
+
+  - creates the Governator's key for <domain> in `private/wireguard/`,
+  - records its public key and UDP port (51820, or the next free one
+    if other domains use it) in the domain's `009_automation.json`,
+  - runs `g8r make`, and
+  - configures the `wg-g8r-<id>` interface here, using sudo.
+
+Hosts add the Governator as a peer when they next update, once the
+build is published (`g8r update -d <domain>`). Run this command again
+after hosts join the mesh, to add them as peers here too, and run
+`g8r etc-hosts` to get the mesh names here.
+
+Needs `wireguard-tools` installed on the Governator, and the UDP port
+open in any firewall in front of it.
+
+
+## Adding another machine (an admin's laptop, say)
+
+Other machines join as extra peers, named `<name>.wg.<domain>`.
+They connect out to the hosts and the Governator,
+so they need no fixed address or open port.
+Their private key never leaves them.
+
+On that machine, install `wireguard-tools` and make a key:
+
+    umask 077
+    wg genkey | tee wg-g8r.key | wg pubkey
+
+On the Governator, add the peer with that public key:
+
+    g8r wireguard example.org peer laptop <public-key>
+
+This records it in the domain's `002_config.json`
+(`g8r_wireguard_peers`), and prints a config for the machine.
+Save that as the file it names under `/etc/wireguard/` (mode 600),
+put the private key (the contents of `wg-g8r.key`) in place of
+`YOUR-PRIVATE-KEY`, and bring it up with `wg-quick up <interface>`.
+
+Then let the hosts and the Governator know about the new peer:
+
+    g8r make && g8r publish -d example.org
+    g8r update -d example.org
+    g8r wireguard example.org
+
+The peer's config lists the hosts whose keys are known now; print it
+again with `g8r wireguard <domain> peer <name>` when hosts join.
+`g8r wireguard <domain> rm-peer <name>` removes a peer; run the same
+three commands afterwards. Peer names must not be the name of a host
+in the domain, as they share the domain's addresses.
+
+Once connected, the metrics links in the Governator's UI also work
+from that machine, as they point at hosts' mesh addresses.
+
+Examples:
+
+    g8r wireguard example.org
+    g8r update -d example.org

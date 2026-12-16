@@ -1,5 +1,6 @@
 #!/bin/bash
 #
+{%- import '/jinja/net.macros-jinja' as net with context %}
 cd /
 export LC_ALL=C
 export LANG=C
@@ -63,7 +64,7 @@ cat <<tac >/etc/default/prometheus-node-exporter
 # them (\\d for \d). If running under systemd, you need to double them again
 # (\\\\d to mean \d), and escape newlines too.
 ARGS="--web.config.file=/etc/prometheus-node-exporter.web.yaml \
-    --web.listen-address=:{{ g8r_metrics_port|default(1987) }} \
+    --web.listen-address={{ net.mgmt_listen(g8r_metrics_port|default(1987)) }} \
     --web.disable-exporter-metrics \
     --collector.textfile.directory=/var/lib/prometheus/node-exporter \
     --collector.textfile \
@@ -135,6 +136,7 @@ tac
     cd /etc/rc2.d && ln -fs ../init.d/g8r_node_exporter S10g8r_node_exporter
     service g8r_node_exporter start
 else
+{{ net.after_mesh('prometheus-node-exporter', net.mgmt_ip) }}
     systemctl enable prometheus-node-exporter
     systemctl restart prometheus-node-exporter
 fi

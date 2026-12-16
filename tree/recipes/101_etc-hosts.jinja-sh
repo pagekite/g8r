@@ -1,6 +1,16 @@
 #!/bin/bash
 #
 {%- set g8r_status = (cat('/status/summary.json')|from_json) %}
+{%- import '/jinja/wireguard.macros-jinja' as wg %}
+{%- set gov = g8r_wireguard_governator|default({}) %}
+{#- Mesh names only help where this machine is in the mesh: a host whose
+    key the Governator knows, or the Governator itself (no host_name). #}
+{%- if host_name is defined %}
+{%-   set in_mesh = g8r_wireguard|default('y') != 'n'
+          and (g8r_hosts|default({})).get(host_name, {}).wg_key %}
+{%- else %}
+{%-   set in_mesh = gov.key %}
+{%- endif %}
 {%- if g8r_hosts|default({})|length < 1 %}
 #
 # No hosts defined, doing nothing.
@@ -13,11 +23,29 @@ cleanup() {
 }
 trap cleanup EXIT
 
-sed -e '/G8R_HOSTS_BEGIN:{{ host_domain }}/,/G8R_HOSTS_END:{{ host_domain }}/ d' \
-    </etc/hosts >"$TMP_HOSTS"
+# Our block goes first, and mesh addresses first within it, so programs
+# that take the first match for a name use WireGuard.
 (
 cat <<tac
 ##[ Governator generated hosts, do not edit ]########G8R_HOSTS_BEGIN:{{ host_domain }}###
+{%- if in_mesh %}
+{%-   for peer, info in g8r_hosts|default({})|dictsort %}
+{%-     if info.wg_key %}
+{{ wg.addr(host_domain, peer) }}    {{ peer }}.wg.{{ host_domain }} {{ peer }}.{{ host_domain }} {{ peer }}
+{%-     endif %}
+{%-   endfor %}
+{%-   for peer, info in g8r_wireguard_peers|default({})|dictsort %}
+{%-     if info.key %}
+{{ wg.addr(host_domain, peer) }}    {{ peer }}.wg.{{ host_domain }}
+{%-     endif %}
+{%-   endfor %}
+{%-   if gov.key %}
+{#-     On hosts, the Governator's own name goes to the mesh too,
+        ahead of its public addresses below. #}
+{{ wg.governator(host_domain) }}    governator.wg.{{ host_domain }}
+{%-     if host_name is defined %} {{ g8r_governator_hostname }}{% endif %}
+{%-   endif %}
+{%- endif %}
 {%- for ip in (g8r_governator_ips|default('')).split() %}
 {{ ip }}    {{ g8r_governator_hostname }}
 {%- endfor %}
@@ -41,7 +69,9 @@ cat <<tac
 
 ##[ End of Governator generated hosts ]################G8R_HOSTS_END:{{ host_domain }}###
 tac
-) >>"$TMP_HOSTS"
+sed -e '/G8R_HOSTS_BEGIN:{{ host_domain }}/,/G8R_HOSTS_END:{{ host_domain }}/ d' \
+    </etc/hosts
+) >"$TMP_HOSTS"
 
 # Sanity check to make sure we didn't somehow nuke everything
 if [ "$(grep -c localhost "$TMP_HOSTS" 2>/dev/null)" -gt 0 ]; then

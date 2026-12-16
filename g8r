@@ -248,6 +248,13 @@ tac
         done
         ;;
 
+    wireguard)
+        case "${2:-}" in
+            peer | rm-peer) exec "$G8R_TOOLS"/wireguard-peer.sh "$@" ;;
+        esac
+        exec "$G8R_TOOLS"/wireguard-governator.sh "$@"
+        ;;
+
     add-domain)
         exec "$G8R_TOOLS"/domain-add.sh "$@"
         ;;
@@ -570,6 +577,7 @@ tac
                unless g8r_auto_publish='n')
     diff       Show what \`g8r publish\` would change (and hold builds)
     hold       Hold automated builds (until 06:00 by default)
+    wireguard  Put this Governator in a domain's WireGuard mesh
     release    Release a hold
     publish    Publish built scripts to hosts, or roll back
 

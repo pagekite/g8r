@@ -1,0 +1,63 @@
+{#- Which address internal services listen on. Import with context:
+
+        {%- import '/jinja/net.macros-jinja' as net with context %}
+        --listen={{ net.internal_listen(5432) }}
+
+    internal: for services other hosts use; the mesh address once this
+              host is in its domain's WireGuard mesh.
+    mgmt:     for services the Governator (and admins) use, like metrics;
+              the mesh address once the Governator has joined the mesh too.
+
+    Without the mesh both are blank, and the *_listen macros give
+    ":<port>", i.e. every address: the only choice sure to work.
+    Services listening on a mesh address must start after the mesh;
+    see after_mesh().
+-#}
+{%- import '/jinja/wireguard.macros-jinja' as wg -%}
+
+{%- macro internal_ip_of(domain, name, hosts, enabled) -%}
+{%- if enabled|default('y') != 'n' and (hosts or {}).get(name, {}).wg_key -%}
+{{ wg.addr(domain, name) }}
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro mgmt_ip_of(domain, name, hosts, gov, enabled) -%}
+{%- if gov and gov.key -%}
+{{ internal_ip_of(domain, name, hosts, enabled) }}
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro listen_on(ip, port) -%}
+{%- if ip %}[{{ ip }}]{% endif %}:{{ port }}
+{%- endmacro -%}
+
+{#- For the host being rendered; blank in domain-level templates. -#}
+{%- if host_name is defined -%}
+{%-   set internal_ip = internal_ip_of(host_domain, host_name,
+          g8r_hosts|default({}), g8r_wireguard|default('y'))|string -%}
+{%-   set mgmt_ip = mgmt_ip_of(host_domain, host_name, g8r_hosts|default({}),
+          g8r_wireguard_governator|default({}), g8r_wireguard|default('y'))|string -%}
+{%- else -%}
+{%-   set internal_ip = '' -%}
+{%-   set mgmt_ip = '' -%}
+{%- endif -%}
+
+{%- macro internal_listen(port) -%}{{ listen_on(internal_ip, port) }}{%- endmacro -%}
+{%- macro mgmt_listen(port) -%}{{ listen_on(mgmt_ip, port) }}{%- endmacro -%}
+
+{#- Shell code making a systemd service start after the mesh when it
+    listens on <ip>, and undoing that when it does not. -#}
+{%- macro after_mesh(service, ip) -%}
+{%- set dropin = '/etc/systemd/system/' + service + '.service.d/g8r-wireguard.conf' -%}
+{%- if ip -%}
+mkdir -p "$(dirname "{{ dropin }}")"
+cat <<tac >"{{ dropin }}"
+[Unit]
+Wants=wg-quick@wg-g8r.service
+After=wg-quick@wg-g8r.service
+tac
+{%- else -%}
+rm -f "{{ dropin }}"
+{%- endif %}
+systemctl daemon-reload
+{%- endmacro -%}

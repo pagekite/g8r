@@ -1,6 +1,7 @@
 {%- extends "/jinja/page.html-jinja" %}
 
 {%- set page = {'title': g8r_governating_domain} %}
+{%- import '/jinja/net.macros-jinja' as net %}
 {%- set events = cat('../status/events.json')|from_json %}
 {%- set status = cat('../status/summary.json')|from_json %}
 {%- set metrics = cat('../status/metrics.json')|from_json %}
@@ -78,11 +79,16 @@
       {%- set hosthealth = metrics.get('metrics', {}).get(hostfqdn, {})|health %}
       {%- set hoststat = status.get('status', {}).get(hostfqdn, {}) %}
       {%- set hostbkup = backups.get('g8r_backups', {}).get(hostfqdn, {}).get('TOTALS', {}) %}
+      {#- Hosts that leave the mesh drop their key, so this follows
+          host-level g8r_wireguard='n' too. #}
+      {%- set hostwg = net.mgmt_ip_of(domcfg.host_domain, hostname, domcfg.g8r_hosts,
+              domcfg.get('g8r_wireguard_governator', {}), domcfg.get('g8r_wireguard', 'y')) %}
+      {%- set hostmetrics = ('[' + hostwg + ']') if hostwg else hostfqdn %}
       <tr class='host'>
         <td class='host-healthy {% if not hosthealth.healthy %}un{% endif %}healthy'>
           <input type="checkbox" id="host-toggle-{{ domidx }}-{{ loop.index }}" class="toggle-input">
           {%- if hoststat.seen %}
-            <a href="http://governator:{{ g8r_metrics_secret }}@{{ hostname }}.{{ domcfg.host_domain }}:1987/metrics"
+            <a href="http://governator:{{ g8r_metrics_secret }}@{{ hostmetrics }}:1987/metrics"
                title="Checked in at {{ hoststat.seen.when|date('%H:%M, %Y-%m-%d') }} from {{ hoststat.seen.ip }}
 {{ hosthealth.summary }}">
               {%- if hosthealth.healthy -%}
