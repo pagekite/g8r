@@ -279,6 +279,13 @@ are also available for when a person wants to act right away.
    By default (`g8r_firewall='log-only'`) it blocks nothing,
    but logs what would be rejected (prefix `g8r-fw: `);
    `'y'` enforces the rules, rejecting the rest, and `'n'` removes the table.
+   An output chain counts and logs suspect new connections per class
+   (`out_ssh`, `out_smtp`, `out_dns`, `out_port`, `out_user`;
+   prefix `g8r-fw-out-<class>: `),
+   and with `'both'` also rejects them.
+   `HEALTH_CHECK` exports all nftables counters as metrics
+   and reports `firewall` unhealthy if any `out_*` counter is not zero.
+   Counters restart from zero whenever the rules are loaded.
    When any downloaded script changed,
    `900_update` forces `100_firewall` to run before the other recipes,
    as their fragments may have changed.

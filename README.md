@@ -250,6 +250,19 @@ or `g8r_firewall='n'` to remove the firewall.
 Any other value is treated as `log-only`
 and reports the firewall as unhealthy.
 
+Outgoing traffic is not blocked by default,
+but new connections a healthy host should not make
+are counted and logged (prefix `g8r-fw-out-<class>: `):
+SSH, SMTP, DNS to unconfigured resolvers,
+mining pool, IRC and Tor ports,
+and any connection started by the users in `g8r_firewall_out_users`
+(default `www-data nobody`).
+Set `g8r_firewall='both'` to enforce the incoming rules
+and also reject this outgoing traffic.
+Any such traffic makes the firewall unhealthy
+until its rules are next loaded.
+The counters are exported as `g8r_firewall_*` metrics.
+
 
 ## A Word About Security
 

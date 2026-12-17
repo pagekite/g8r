@@ -4,8 +4,17 @@
 {%- set mesh = g8r_wireguard|default('y') != 'n' %}
 {%- set gov = g8r_wireguard_governator|default({}) %}
 {%- set g8r_firewall = g8r_firewall|default('log-only') %}
-{%- set fw_known = g8r_firewall in ('y', 'n', 'log-only') %}
-{%- set log_only = g8r_firewall != 'y' %}
+{%- set fw_known = g8r_firewall in ('y', 'n', 'log-only', 'both') %}
+{%- set log_only = g8r_firewall not in ('y', 'both') %}
+{%- set out_reject = g8r_firewall == 'both' %}
+{#- Rules for one class of suspect outgoing traffic. The reject is a rule
+    of its own, as the log rate limit ends its rule early. -#}
+{%- macro out(class, match) %}
+        ct state new {{ match }} counter name "out_{{ class }}" limit rate 30/minute burst 60 packets log prefix "g8r-fw-out-{{ class }}: "
+{%- if out_reject %}
+        ct state new {{ match }} reject with icmpx type admin-prohibited
+{%- endif %}
+{%- endmacro %}
 export G8R_SCRIPTS=/var/lib/g8r/scripts
 export G8R_TOOLS=/var/lib/g8r/tools
 export G8R_FW_PROBLEMS=/var/lib/g8r/firewall-problems.log
@@ -27,7 +36,8 @@ set -e
 nft delete table inet g8r 2>/dev/null || true
 rm -f "$FW_CONF" "$G8R_FW_PROBLEMS"
 sed -i "\|^include \"$FW_CONF\"|d" /etc/nftables.conf 2>/dev/null || true
-rm -f /var/lib/prometheus/node-exporter/g8r_firewall_health?.prom
+rm -f /var/lib/prometheus/node-exporter/g8r_firewall_health?.prom \
+      /var/lib/prometheus/node-exporter/g8r_firewall_counters.prom
 exit 0
 
 {%- else -%}
@@ -100,17 +110,47 @@ RULES="$({
 
 
 #############################################################################
-# Build and load the ruleset. Only the input hook is filtered. Declaring
-# and then deleting the table makes the load atomic and idempotent.
-# Unwanted traffic is rejected like the kernel does for closed ports, so
-# clients fail fast instead of timing out; invalid packets are still
-# dropped, as they may have forged sources. nft cannot send ICMPv6's
+# New outgoing connections that a healthy host should not make are
+# counted and logged, per class, prefixed with "g8r-fw-out-<class>: ".
+# Any of them makes the firewall unhealthy.
+{%- if out_reject %}
+# In g8r_firewall=both mode they are also rejected.
+{%- else %}
+# They are not blocked.
+{%- endif %}
+
+# DNS should only go to the configured resolvers.
+RESOLVERS="$(cat /etc/resolv.conf /run/systemd/resolve/resolv.conf 2>/dev/null \
+    | awk '$1 == "nameserver" {print $2}' | sed -e 's/%.*//' \
+    | grep -v -e '^127\.' -e '^::1$' | sort -u)"
+RESOLVERS_V4="$(echo "$RESOLVERS" | grep -v : | paste -sd, -)"
+RESOLVERS_V6="$(echo "$RESOLVERS" | grep : | paste -sd, -)"
+DNS_V4="meta nfproto ipv4"
+DNS_V6="meta nfproto ipv6"
+[ -n "$RESOLVERS_V4" ] && DNS_V4="ip daddr != { $RESOLVERS_V4 }"
+[ -n "$RESOLVERS_V6" ] && DNS_V6="ip6 daddr != { $RESOLVERS_V6 }"
+
+# Users that serve requests should not start connections; when they do,
+# it may be a reverse shell. Users that do not exist yet are skipped;
+# uid 4294967295 is never assigned, and keeps the set from being empty.
+OUT_UIDS="$(for U in {{ g8r_firewall_out_users|default('www-data nobody') }}; do
+    id -u "$U" 2>/dev/null || true
+done | paste -sd, -)"
+OUT_UIDS="${OUT_UIDS:-4294967295}"
+
+
+#############################################################################
+# Build and load the ruleset. Declaring and then deleting the table makes
+# the load atomic and idempotent.
+# Unwanted incoming traffic is rejected like the kernel does for closed
+# ports, so clients fail fast instead of timing out; invalid packets are
+# still dropped, as they may have forged sources. nft cannot send ICMPv6's
 # "unrecognized next header", so other IPv6 protocols get port-unreachable.
 # New unwanted connections are counted in the "unwanted" counter and
 # logged to the kernel log, prefixed with "g8r-fw: ". Logging is rate
 # limited and the counter is not, so it shows how much the log left out.
 {%- if log_only %}
-# In log-only mode (g8r_firewall=log-only) nothing is rejected.
+# In log-only mode no incoming traffic is rejected.
 {%- endif %}
 #
 cat <<tac >"$FW_CONF.new"
@@ -119,6 +159,16 @@ table inet g8r
 delete table inet g8r
 table inet g8r {
     counter unwanted {
+    }
+    counter out_ssh {
+    }
+    counter out_smtp {
+    }
+    counter out_dns {
+    }
+    counter out_port {
+    }
+    counter out_user {
     }
 
     chain input {
@@ -137,6 +187,20 @@ $RULES
         meta nfproto ipv4 reject with icmp type prot-unreachable
         reject
 {%- endif %}
+    }
+
+    chain output {
+        type filter hook output priority 0; policy accept;
+        oifname "lo" accept
+        ct state established,related accept
+        meta l4proto { icmp, ipv6-icmp } accept
+{{- out('ssh', 'tcp dport { ' + ['22', g8r_sshd_port|default('22')|string]|unique|join(', ') + ' }') }}
+{{- out('smtp', 'tcp dport { 25, 465, 587 }') }}
+{{- out('dns', 'tcp dport 853') }}
+{{- out('dns', 'meta l4proto { tcp, udp } th dport 53 $DNS_V4') }}
+{{- out('dns', 'meta l4proto { tcp, udp } th dport 53 $DNS_V6') }}
+{{- out('port', 'meta l4proto { tcp, udp } th dport { 3333, 4444, 5555, 7777, 14444, 6660-6669, 6697, 9001, 9030, 9050 }') }}
+{{- out('user', 'meta skuid { $OUT_UIDS }') }}
     }
 }
 tac
@@ -175,13 +239,29 @@ tac
 {% if g8r_firewall != 'n' -%}
 ###################################################[BEGIN_G8R_HEALTH_CHECK]###
 # The firewall is healthy if the last run left an empty problem log,
-# our table is loaded and g8r_firewall had a known value.
+# our table is loaded, g8r_firewall had a known value and no suspect
+# outgoing traffic has been seen since the rules were last loaded.
 # This must come last, so `g8r healthchk` can run.
 #
 [ -e /var/lib/prometheus/node-exporter/g8r_firewall_health0.prom ] \
     || "$G8R_TOOLS"/metrics.sh firewall_health0 firewall_health0 gauge "$(date +%s)"
 
-if [ "$FW_MODE_KNOWN" = "y" ] \
+# Counters start from zero whenever the rules are loaded.
+METRICS=()
+SUSPECT=0
+while read -r NAME COUNT; do
+    [ -n "$NAME" ] || continue
+    METRICS+=("firewall_$NAME" counter "$COUNT")
+    if [ "${NAME#out_}" != "$NAME" ]; then
+        SUSPECT=$((SUSPECT + COUNT))
+    fi
+done <<<"$(nft list counters table inet g8r 2>/dev/null \
+             | awk '$1 == "counter" {n = $2} $1 == "packets" {print n, $2}')"
+if [ -n "${METRICS[*]}" ]; then
+    "$G8R_TOOLS"/metrics.sh firewall_counters "${METRICS[@]}"
+fi
+
+if [ "$FW_MODE_KNOWN" = "y" ] && [ "$SUSPECT" -eq 0 ] \
         && [ -e "$G8R_FW_PROBLEMS" ] && [ ! -s "$G8R_FW_PROBLEMS" ] \
         && nft list table inet g8r >/dev/null 2>&1; then
     "$G8R_TOOLS"/healthy.sh firewall
