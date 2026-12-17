@@ -179,4 +179,13 @@ echo "G8R_TGZ_BACKUPS=/var/log/caddy/"
 
 #END_G8R_BACKUPS#
 
+
+#####################################################[ BEGIN_G8R_FIREWALL ]###
+# Port 80 is needed for ACME challenges and redirects; udp/443 is HTTP/3.
+#
+cat <<tac
+G8R_FW_PUBLIC+=' tcp/80 tcp/443 udp/443'
+tac
+#END_G8R_FIREWALL#
+
 #EOF#

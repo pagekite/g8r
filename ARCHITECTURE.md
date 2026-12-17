@@ -265,6 +265,23 @@ are also available for when a person wants to act right away.
    The `HEALTH_CHECK` of `900_hourly-cron` reports `backups` unhealthy
    unless that log is empty and was truncated by a run
    within the last 26 hours.
+   `FIREWALL` fragments print `G8R_FW_PUBLIC`, `G8R_FW_INTERNAL`
+   (the WireGuard mesh, the domain's known host IPs and the Governator's),
+   `G8R_FW_MANAGEMENT`
+   or `G8R_FW_CUSTOM` (`proto/port@src,src`) additions.
+   `100_firewall` collects them into an nftables `inet g8r` table
+   before the services start,
+   keeps the old rules if any fragment fails,
+   and reports `firewall` health from its own problem log.
+   Management ports are open to all when no management sources
+   (Governator IPs, its mesh address, `g8r_firewall_mgmt_sources`)
+   are known.
+   By default (`g8r_firewall='log-only'`) it blocks nothing,
+   but logs what would be rejected (prefix `g8r-fw: `);
+   `'y'` enforces the rules, rejecting the rest, and `'n'` removes the table.
+   When any downloaded script changed,
+   `900_update` forces `100_firewall` to run before the other recipes,
+   as their fragments may have changed.
 8. **Events through the access log.**
    Hosts report in by requesting `…/events/?<event>=<url-secret>`.
    `event-handle.sh` only accepts a known URL secret,

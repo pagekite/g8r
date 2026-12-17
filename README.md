@@ -225,6 +225,32 @@ Other machines, such as an admin's laptop, can join as extra peers:
 See `./g8r help wireguard`.
 
 
+### Firewall
+
+The `100_firewall` recipe filters incoming traffic with nftables.
+ICMP is always allowed, and unwanted traffic is rejected, not dropped.
+Recipes declare their ports in `FIREWALL` fragments,
+as public, internal, management or custom.
+Internal ports accept the WireGuard mesh,
+the addresses of every known host in the domain
+and the Governator's addresses.
+Metrics are internal,
+but public (still password protected)
+when the Governator has no known IPs and is not in the mesh.
+Management ports, such as SSH,
+only accept the Governator's addresses
+and any listed in `g8r_firewall_mgmt_sources`;
+with no such addresses known, they are open to all.
+
+By default the firewall blocks nothing,
+but logs what it would reject (prefix `g8r-fw: ` in the kernel log).
+Check those logs,
+then set `g8r_firewall='y'` for a host or domain to enforce the rules,
+or `g8r_firewall='n'` to remove the firewall.
+Any other value is treated as `log-only`
+and reports the firewall as unhealthy.
+
+
 ## A Word About Security
 
 The security of the Governator rests on the same foundations

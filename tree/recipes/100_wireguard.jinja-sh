@@ -120,3 +120,17 @@ else
     systemctl restart "wg-quick@$WG_IF"
 fi
 {%- endif %}
+
+
+exit 0  # ##[ End of normal script, only fragments follow ]###################
+
+
+{% if g8r_wireguard|default('y') != 'n' -%}
+#####################################################[ BEGIN_G8R_FIREWALL ]###
+# Peers reach us from anywhere; the tunnel itself is authenticated.
+#
+cat <<tac
+G8R_FW_PUBLIC+=' udp/{{ port }}'
+tac
+#END_G8R_FIREWALL#
+{%- endif %}

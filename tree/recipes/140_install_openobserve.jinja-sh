@@ -182,11 +182,20 @@ exit 0  # ##[ End of normal script, only fragments follow ]###################
 #
 # This is our backup script.
 
-# Tell g8r to add the Caddy logs to the .tgz backup.
-# We have taken care above to avoid this being too much data at once.
+# Tell g8r to add the OpenObserve database to the .tgz backup.
 echo "G8R_TGZ_BACKUPS=/var/lib/openobserve/data/db"
 
 #END_G8R_BACKUPS#
+
+
+#####################################################[ BEGIN_G8R_FIREWALL ]###
+# OpenObserve itself only listens on localhost; the OTLP collector's
+# receivers are for management.
+#
+cat <<tac
+G8R_FW_MANAGEMENT+=' tcp/4317 tcp/4318'
+tac
+#END_G8R_FIREWALL#
 
 
 #EOF#

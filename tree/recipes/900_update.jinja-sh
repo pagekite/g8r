@@ -17,6 +17,8 @@ UPDATE=$(date +%Y%m%d%H%M)
 mkdir -p /var/lib/g8r/scripts/versions /var/lib/g8r/logs
 
 cd /var/lib/g8r/scripts || exit 1
+
+[ -e 000_bootstrap.sh ] && PRE_MD5=$(cat ./*.sh |md5sum) || PRE_MD5=""
 wget \
     -r -N -nd \
     -e robots=off \
@@ -36,6 +38,16 @@ for script in *.sh; do
     fi
 done
 chmod +x -- *.sh
+
+POST_MD5=$(cat ./*.sh |md5sum)
+
+
+#############################################################################
+# Apply the firewall first if anything at all was downloaded
+#
+if [ -x 100_firewall.sh ] && [ "$PRE_MD5" != "$POST_MD5" ]; then
+    /bin/g8r run --force 100_firewall.sh
+fi
 
 
 #############################################################################

@@ -183,4 +183,26 @@ fi
 #END_G8R_HEALTH_CHECK#
 
 
+exit 0  # ##[ End of normal script, only fragments follow ]###################
+
+
+{% set gov = g8r_wireguard_governator|default({}) -%}
+{% set gov_mesh = g8r_wireguard|default('y') != 'n' and gov.key -%}
+#####################################################[ BEGIN_G8R_FIREWALL ]###
+# Metrics are for other hosts and the Governator.
+{%- if g8r_governator_ips|default('') or gov_mesh %}
+# Since the Governator can reach us neither by a known IP nor over
+# a wireguard the mesh, they must be public; password is still required.
+{%- endif %}
+#
+cat <<tac
+{%- if g8r_governator_ips|default('') or gov_mesh %}
+G8R_FW_INTERNAL+=' tcp/{{ g8r_metrics_port|default(1987) }}'
+{%- else %}
+G8R_FW_PUBLIC+=' tcp/{{ g8r_metrics_port|default(1987) }}'
+{%- endif %}
+tac
+#END_G8R_FIREWALL#
+
+
 #EOF#
